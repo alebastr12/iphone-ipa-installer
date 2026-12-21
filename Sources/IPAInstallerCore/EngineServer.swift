@@ -51,11 +51,42 @@ public final class EngineServer: @unchecked Sendable {
         return Int(UInt16(bigEndian: bound.sin_port))
     }
 
+    public static func staleEnginePIDs(helpersDirectory: URL) -> [Int32] {
+        let marker = helpersDirectory.appendingPathComponent("ipatool").path
+        let pgrep = Process()
+        pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        pgrep.arguments = ["-f", marker + " gui"]
+        let pipe = Pipe()
+        pgrep.standardOutput = pipe
+        pgrep.standardError = FileHandle.nullDevice
+        do {
+            try pgrep.run()
+        } catch {
+            return []
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        pgrep.waitUntilExit()
+        let text = String(decoding: data, as: UTF8.self)
+        return text.split(whereSeparator: \.isNewline).compactMap { line in
+            Int32(line.trimmingCharacters(in: .whitespaces))
+        }.filter { $0 > 0 }
+    }
+
+    public static func terminateStaleEngines(helpersDirectory: URL) {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        for pid in staleEnginePIDs(helpersDirectory: helpersDirectory) where pid != ownPID {
+            kill(pid, SIGTERM)
+        }
+    }
+
     public func start() async throws -> URL {
         let engineURL = helpersDirectory.appendingPathComponent("ipatool")
         guard FileManager.default.isExecutableFile(atPath: engineURL.path) else {
             throw EngineError(message: "Движок не найден: \(engineURL.path). Запустите scripts/fetch-helpers.sh и пересоберите приложение.")
         }
+        // Если прошлый экземпляр приложения был убит без нормального завершения,
+        // его движок мог остаться работать и делить состояние/Keychain.
+        Self.terminateStaleEngines(helpersDirectory: helpersDirectory)
         let port = try Self.freePort()
         let proc = Process()
         proc.executableURL = engineURL

@@ -48,3 +48,22 @@ import Testing
     let server = EngineServer(helpersDirectory: dir)
     await #expect(throws: EngineError.self) { _ = try await server.start() }
 }
+
+@Test func staleEngineProcessesAreDetectedAndKilled() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("engine-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let fake = dir.appendingPathComponent("ipatool")
+    try "#!/bin/sh\nsleep 30\n".write(to: fake, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+    let proc = Process()
+    proc.executableURL = fake
+    proc.arguments = EngineServer.launchArguments(port: 1)
+    try proc.run()
+    defer { if proc.isRunning { proc.terminate() } }
+    try await Task.sleep(for: .milliseconds(300))
+    let pids = EngineServer.staleEnginePIDs(helpersDirectory: dir)
+    #expect(pids.contains(proc.processIdentifier))
+    EngineServer.terminateStaleEngines(helpersDirectory: dir)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(!proc.isRunning)
+}
