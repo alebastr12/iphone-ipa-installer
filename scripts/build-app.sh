@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+VERSION="2.8.1b-webGUI"
+HELPERS="$ROOT/vendor/ipatool-webGUI-${VERSION}"
+if [[ ! -x "$HELPERS/ipatool" || ! -x "$HELPERS/tools/ideviceinstaller" ]]; then
+  "$ROOT/scripts/fetch-helpers.sh"
+fi
+
+swift build -c release --product IPAInstaller
+BIN_DIR="$(swift build -c release --product IPAInstaller --show-bin-path)"
+
+APP="$ROOT/build/IPA Installer.app"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
+
+cp "$BIN_DIR/IPAInstaller" "$APP/Contents/MacOS/IPA Installer"
+chmod +x "$APP/Contents/MacOS/IPA Installer"
+cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
+  cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+fi
+if [[ -f "$ROOT/Resources/THIRD-PARTY-NOTICES.md" ]]; then
+  cp "$ROOT/Resources/THIRD-PARTY-NOTICES.md" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.md"
+fi
+if [[ -d "$ROOT/Resources/Licenses" ]]; then
+  cp -R "$ROOT/Resources/Licenses" "$APP/Contents/Resources/Licenses"
+fi
+
+cp "$HELPERS/ipatool" "$APP/Contents/Helpers/ipatool"
+cp -R "$HELPERS/tools" "$APP/Contents/Helpers/tools"
+# текстовые лицензии не должны лежать среди кода (codesign считает их неподписанными объектами)
+find "$APP/Contents/Helpers/tools" -type f ! -name "*.dylib" ! -name "idevice*" ! -name "netmuxd" -delete
+chmod +x "$APP/Contents/Helpers/ipatool"
+find "$APP/Contents/Helpers/tools" -type f \( -name "idevice*" -o -name "netmuxd" \) -exec chmod +x {} +
+
+SIGN_ARGS=(--force --sign -)
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then
+  SIGN_ARGS=(--force --options runtime --timestamp --sign "$SIGN_IDENTITY")
+fi
+
+if compgen -G "$APP/Contents/Helpers/tools/*.dylib" > /dev/null; then
+  for f in "$APP"/Contents/Helpers/tools/*.dylib; do
+    codesign "${SIGN_ARGS[@]}" "$f"
+  done
+fi
+for f in "$APP"/Contents/Helpers/tools/idevice* "$APP"/Contents/Helpers/tools/netmuxd; do
+  if [[ -f "$f" ]]; then
+    codesign "${SIGN_ARGS[@]}" "$f"
+  fi
+done
+codesign "${SIGN_ARGS[@]}" "$APP/Contents/Helpers/ipatool"
+codesign "${SIGN_ARGS[@]}" "$APP"
+
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  ZIP="$ROOT/build/IPAInstaller.zip"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple "$APP"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+fi
+
+codesign --verify --deep --strict --verbose=2 "$APP"
+echo "$APP"
