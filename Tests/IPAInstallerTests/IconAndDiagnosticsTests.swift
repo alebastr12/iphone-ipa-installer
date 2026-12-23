@@ -18,3 +18,10 @@ import Testing
     #expect(text.contains("0.1.0")); #expect(text.contains("2.8.1b-webGUI")); #expect(text.contains("iPhone Test")); #expect(text.contains("159"))
     #expect(!text.lowercased().contains("password"))
 }
+
+@Test func diagnosticsIncludesDeviceToolsVersion() {
+    let text = Diagnostics.text(appVersion: "0.2.0", engineVersion: "2.8.1b-webGUI",
+                                helpersDirectory: URL(fileURLWithPath: "/h"), device: nil, installedCount: nil,
+                                lastErrors: [], deviceToolsVersion: "ideviceinstaller 1.2.0")
+    #expect(text.contains("ideviceinstaller 1.2.0"))
+}

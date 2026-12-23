@@ -14,6 +14,17 @@ enum StoreFilter: String, CaseIterable, Hashable {
     case removedFromStore
 }
 
+enum UpdateState: Equatable {
+    case idle
+    case checking
+    case upToDate
+    case available(UpdateRelease)
+    case downloading(Double)
+    case verifying
+    case installing
+    case failed(String)
+}
+
 extension EngineStatus {
     var activeAccount: EngineAccount? {
         if let account { return account }
@@ -34,6 +45,9 @@ final class AppModel {
     var engineState: EngineState = .starting
     var status: EngineStatus?
     var device: DeviceInfo?
+    var devices: [DeviceInfo] = []
+    var updateState: UpdateState = .idle
+    var deviceToolsVersion: String?
     var installedVersions: [String: String] = [:]
     var purchases: [PurchaseItem] = []
     var library: [String: LibraryEntry] = [:]
@@ -132,6 +146,43 @@ final class AppModel {
         return "Идёт установка: \(progressIndex) из \(progressTotal) · \(progressName)\(stage)"
     }
 
+    var queueFailureMessages: [String] {
+        rows.compactMap { row in
+            guard case .failed(let message, _)? = jobPhases[row.id] else { return nil }
+            return "\(row.name): \(message)"
+        }
+    }
+
+    var isDownloadingUpdate: Bool {
+        switch updateState {
+        case .checking, .downloading, .verifying, .installing:
+            return true
+        default:
+            return false
+        }
+    }
+
+    var updateStatusText: String? {
+        switch updateState {
+        case .idle:
+            return nil
+        case .checking:
+            return Strings.updateChecking
+        case .upToDate:
+            return Strings.updateUpToDate(Strings.appVersion)
+        case .available(let release):
+            return Strings.updateAvailable(release.version)
+        case .downloading(let progress):
+            return Strings.updateDownloading(Int((progress * 100).rounded()))
+        case .verifying:
+            return Strings.updateVerifying
+        case .installing:
+            return Strings.updateInstalling
+        case .failed(let message):
+            return message
+        }
+    }
+
     var diagnosticsText: String {
         Diagnostics.text(
             appVersion: Strings.appVersion,
@@ -139,7 +190,8 @@ final class AppModel {
             helpersDirectory: helpersDirectory,
             device: device,
             installedCount: device == nil ? nil : installedVersions.count,
-            lastErrors: lastErrors)
+            lastErrors: lastErrors,
+            deviceToolsVersion: deviceToolsVersion)
     }
 
     private var metaFileURL: URL {
@@ -166,8 +218,12 @@ final class AppModel {
             engine = EngineClient(baseURL: baseURL)
             engineState = .ready
             registerTerminationObserver()
+            await loadDeviceToolsVersion()
             await refreshAll(initial: true)
             startDevicePolling()
+            Task { [weak self] in
+                await self?.checkForUpdates(silent: true)
+            }
         } catch {
             engineState = .failed(error.localizedDescription)
             didStart = false
@@ -248,6 +304,7 @@ final class AppModel {
             noteEngineFailure(error)
             return
         }
+        self.devices = devices
         let previousUDID = device?.udid
         let chosen: DeviceInfo?
         if let previousUDID, let same = devices.first(where: { $0.udid == previousUDID }) {
@@ -259,6 +316,24 @@ final class AppModel {
         if chosen?.udid != previousUDID {
             await refreshInstalled()
             rebuildRows()
+        }
+    }
+
+    func selectDevice(_ info: DeviceInfo) async {
+        guard !isQueueRunning, device?.udid != info.udid else { return }
+        device = info
+        await refreshInstalled()
+        rebuildRows()
+    }
+
+    private func loadDeviceToolsVersion() async {
+        let tool = helpersDirectory.appendingPathComponent("tools/ideviceinstaller")
+        guard FileManager.default.isExecutableFile(atPath: tool.path) else { return }
+        guard let result = try? await ProcessRunner().run(executable: tool, arguments: ["--version"], timeout: 5, onLine: nil),
+              result.exitCode == 0 else { return }
+        let text = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let first = text.split(whereSeparator: \.isNewline).first {
+            deviceToolsVersion = String(first)
         }
     }
 
@@ -447,9 +522,129 @@ final class AppModel {
             lastPurchasesRefresh = nil
             rebuildRows()
         } catch {
-            bannerMessage = error.localizedDescription
+            let message = ErrorText.logoutMessage(for: error.localizedDescription)
+            bannerMessage = message
             bannerIsError = true
-            recordError(error.localizedDescription)
+            recordError(message)
+        }
+    }
+
+    // MARK: - Updates
+
+    func checkForUpdates(silent: Bool) async {
+        if isDownloadingUpdate { return }
+        if !silent { updateState = .checking }
+        do {
+            var request = URLRequest(url: UpdateService.latestReleaseURL())
+            request.timeoutInterval = 15
+            request.setValue("IPAInstaller/\(Strings.appVersion)", forHTTPHeaderField: "User-Agent")
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                throw UpdateError.invalidResponse
+            }
+            let release = try UpdateService.parseLatestRelease(data: data)
+            if UpdateService.isNewer(release.version, than: Strings.appVersion) {
+                updateState = .available(release)
+            } else if silent {
+                updateState = .idle
+            } else {
+                updateState = .upToDate
+            }
+        } catch {
+            if silent {
+                updateState = .idle
+            } else {
+                updateState = .failed("Не удалось проверить обновления: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func installUpdate(_ release: UpdateRelease) async {
+        guard !isQueueRunning else {
+            bannerMessage = Strings.updateBusyWithQueue
+            bannerIsError = true
+            return
+        }
+        let destination = Bundle.main.bundleURL.standardizedFileURL
+        guard UpdateService.isInstallableBundlePath(destination) else {
+            updateState = .failed(UpdateError.unsafeInstallLocation.errorDescription ?? "")
+            return
+        }
+        let workDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("IPAInstallerUpdate-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+            let archiveURL = workDir.appendingPathComponent("update.zip")
+            updateState = .downloading(0)
+            let downloader = UpdateDownloader(destination: archiveURL) { [weak self] progress in
+                let modelRef = self
+                Task { @MainActor in
+                    modelRef?.applyUpdateProgress(progress)
+                }
+            }
+            _ = try await downloader.download(from: release.archiveURL)
+
+            updateState = .verifying
+            guard let checksumURL = release.checksumURL else { throw UpdateError.checksumUnavailable }
+            var checksumRequest = URLRequest(url: checksumURL)
+            checksumRequest.timeoutInterval = 15
+            let (checksumData, _) = try await URLSession.shared.data(for: checksumRequest)
+            guard let expected = UpdateService.parseChecksum(String(decoding: checksumData, as: UTF8.self)) else {
+                throw UpdateError.checksumUnavailable
+            }
+            let zipURL = archiveURL
+            let actual = try await Task.detached { try UpdateService.sha256Hex(of: zipURL) }.value
+            guard actual.lowercased() == expected.lowercased() else { throw UpdateError.checksumMismatch }
+
+            let extractDir = workDir.appendingPathComponent("extract", isDirectory: true)
+            try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
+            let ditto = try await ProcessRunner().run(
+                executable: URL(fileURLWithPath: "/usr/bin/ditto"),
+                arguments: ["-x", "-k", archiveURL.path, extractDir.path], timeout: 120, onLine: nil)
+            guard ditto.exitCode == 0 else { throw UpdateError.invalidResponse }
+            let newApp = extractDir.appendingPathComponent("IPA Installer.app")
+            guard FileManager.default.fileExists(atPath: newApp.path) else { throw UpdateError.invalidResponse }
+
+            let verify = try await ProcessRunner().run(
+                executable: URL(fileURLWithPath: "/usr/bin/codesign"),
+                arguments: ["--verify", "--deep", "--strict", newApp.path], timeout: 60, onLine: nil)
+            guard verify.exitCode == 0 else {
+                throw UpdateError.invalidSignature("codesign --verify завершился с ошибкой")
+            }
+            let signature = try await ProcessRunner().run(
+                executable: URL(fileURLWithPath: "/usr/bin/codesign"),
+                arguments: ["-dv", "--verbose=4", newApp.path], timeout: 30, onLine: nil)
+            let signatureText = signature.stdout + "\n" + signature.stderr
+            guard signatureText.contains("TeamIdentifier=\(UpdateService.expectedTeamID)"),
+                  signatureText.contains("Authority=Developer ID Application") else {
+                throw UpdateError.invalidSignature("неожиданный сертификат подписи")
+            }
+
+            updateState = .installing
+            let helper = Process()
+            helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+            helper.arguments = ["-c", UpdateService.updateHelperScript(), "ipa-installer-updater",
+                                String(ProcessInfo.processInfo.processIdentifier), destination.path, newApp.path]
+            helper.standardInput = FileHandle.nullDevice
+            helper.standardOutput = FileHandle.nullDevice
+            helper.standardError = FileHandle.nullDevice
+            try helper.run()
+            NSApplication.shared.terminate(nil)
+        } catch {
+            try? FileManager.default.removeItem(at: workDir)
+            updateState = .failed("Не удалось установить обновление: \(error.localizedDescription)")
+        }
+    }
+
+    private func applyUpdateProgress(_ progress: Double) {
+        guard case .downloading = updateState else { return }
+        updateState = .downloading(min(max(progress, 0), 1))
+    }
+
+    func openThirdPartyNotices() {
+        if let url = Bundle.main.url(forResource: "THIRD-PARTY-NOTICES", withExtension: "md") {
+            NSWorkspace.shared.open(url)
         }
     }
 

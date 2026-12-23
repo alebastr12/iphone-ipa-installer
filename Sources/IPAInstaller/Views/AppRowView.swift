@@ -142,7 +142,7 @@ struct AppRowView: View {
 
     @ViewBuilder
     private var rowAction: some View {
-        if let phase = model.jobPhases[row.id], case .failed = phase {
+        if let phase = model.jobPhases[row.id], case .failed(_, let log) = phase, !log.isEmpty {
             Button(Strings.log) { model.showLog(for: row) }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

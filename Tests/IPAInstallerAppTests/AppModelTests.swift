@@ -1,6 +1,7 @@
 import Testing
 @testable import IPAInstaller
 import IPAInstallerCore
+import Foundation
 
 @MainActor
 @Test func passwordIsClearedRightAfterSignInAttempt() async {
@@ -44,4 +45,16 @@ import IPAInstallerCore
     model.isQueueRunning = false
     model.apply(JobUpdate(rowID: rowID, phase: .done))
     #expect(model.jobPhases[rowID] == .cancelled)
+}
+
+@MainActor
+@Test func failureTextAndQueueFailureMessagesIncludeDetails() throws {
+    let model = AppModel()
+    let purchase = try JSONDecoder().decode(PurchaseItem.self, from: Data(#"{"appId":417281773,"bundleId":"ru.avito.app","name":"Авито","version":"200.5","platforms":["iphone"]}"#.utf8))
+    let rows = RowBuilder.build(purchases: [purchase], library: [:], installed: [:], isSignedIn: true)
+    model.rows = rows
+    model.jobPhases[rows[0].id] = .failed(message: "Не удалось скачать", log: "HTTP 500")
+    #expect(model.queueFailureMessages == ["Авито: Не удалось скачать"])
+    #expect(Strings.phaseText(.failed(message: "Не удалось скачать", log: "")).contains("Не удалось скачать"))
+    #expect(Strings.phaseText(.failed(message: "", log: "")) == "Ошибка")
 }

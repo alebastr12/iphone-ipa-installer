@@ -1,3 +1,4 @@
+import AppKit
 import IPAInstallerCore
 import SwiftUI
 
@@ -68,9 +69,27 @@ struct ContentView: View {
         HStack(spacing: 8) {
             if let device = model.device {
                 Image(systemName: "iphone").foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(device.name).font(.headline)
-                    Text(deviceSubtitle(device)).font(.caption).foregroundStyle(.secondary)
+                if model.devices.count > 1 {
+                    Menu {
+                        ForEach(model.devices) { candidate in
+                            Button {
+                                Task { await model.selectDevice(candidate) }
+                            } label: {
+                                if candidate.udid == device.udid {
+                                    Label(deviceMenuTitle(candidate), systemImage: "checkmark")
+                                } else {
+                                    Text(deviceMenuTitle(candidate))
+                                }
+                            }
+                        }
+                    } label: {
+                        deviceTitle(device)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(model.isQueueRunning)
+                } else {
+                    deviceTitle(device)
                 }
             } else {
                 Image(systemName: "iphone.slash").foregroundStyle(.secondary)
@@ -91,6 +110,20 @@ struct ContentView: View {
             .help(Strings.refresh)
             .disabled(model.isQueueRunning)
         }
+    }
+
+    private func deviceTitle(_ device: DeviceInfo) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(device.name).font(.headline)
+            Text(deviceSubtitle(device)).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func deviceMenuTitle(_ device: DeviceInfo) -> String {
+        var parts = [device.name]
+        if let version = device.productVersion { parts.append("iOS \(version)") }
+        parts.append(device.usb == true ? "USB" : "Wi-Fi")
+        return parts.joined(separator: " · ")
     }
 
     private func deviceSubtitle(_ device: DeviceInfo) -> String {
@@ -130,6 +163,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var banners: some View {
+        updateBanner
         if model.isRefreshingPurchases {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -171,11 +205,87 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
+    private var updateBanner: some View {
+        switch model.updateState {
+        case .available(let release):
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
+                Text(Strings.updateAvailable(release.version)).font(.callout)
+                Spacer()
+                if let page = release.pageURL {
+                    Button(Strings.updateWhatsNew) { NSWorkspace.shared.open(page) }
+                }
+                Button(Strings.updateNow) { Task { await model.installUpdate(release) } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isQueueRunning || model.isDownloadingUpdate)
+                Button {
+                    model.updateState = .idle
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(Color.blue.opacity(0.10))
+        case .downloading(let progress):
+            HStack(spacing: 8) {
+                ProgressView(value: min(max(progress, 0), 1)).frame(width: 160)
+                Text(Strings.updateDownloading(Int((progress * 100).rounded()))).font(.callout)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        case .checking, .verifying, .installing:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(model.updateStatusText ?? "").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        case .upToDate:
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle").foregroundStyle(.green)
+                Text(model.updateStatusText ?? "").font(.callout)
+                Spacer()
+                Button {
+                    model.updateState = .idle
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(Color.green.opacity(0.08))
+        case .failed(let message):
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
+                Text(message).font(.callout).textSelection(.enabled)
+                Spacer()
+                Button {
+                    model.updateState = .idle
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(.borderless)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(Color.red.opacity(0.10))
+        case .idle:
+            EmptyView()
+        }
+    }
+
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField(Strings.searchPlaceholder, text: $model.searchText)
                 .textFieldStyle(.plain)
+                .disabled(model.isQueueRunning)
             Picker("", selection: $model.storeFilter) {
                 Text(Strings.filterAll).tag(StoreFilter.all)
                 Text(Strings.filterRemoved).tag(StoreFilter.removedFromStore)
@@ -217,7 +327,16 @@ struct ContentView: View {
             if !model.rows.isEmpty {
                 Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(.secondary)
                 Text(Strings.nothingFound).foregroundStyle(.secondary)
-            } else if !model.isSignedIn && model.library.isEmpty {
+            } else if model.isSignedIn && model.isRefreshingPurchases {
+                ProgressView().controlSize(.small)
+                Text(Strings.refreshingPurchases).foregroundStyle(.secondary)
+            } else if model.isSignedIn {
+                Image(systemName: "tray").font(.largeTitle).foregroundStyle(.secondary)
+                Text(Strings.emptyPurchases)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 420)
+            } else if model.library.isEmpty {
                 Image(systemName: "square.and.arrow.down.on.square").font(.largeTitle).foregroundStyle(.secondary)
                 Text(Strings.onboardingTitle).font(.title2.bold())
                 Text(Strings.onboardingSubtitle)
@@ -233,10 +352,8 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
-                if !model.isSignedIn {
-                    Button(Strings.signIn) { model.presentSignIn() }
-                        .buttonStyle(.borderedProminent)
-                }
+                Button(Strings.signIn) { model.presentSignIn() }
+                    .buttonStyle(.borderedProminent)
             }
             Spacer()
         }
@@ -259,17 +376,26 @@ struct ContentView: View {
                 }
             } else {
                 if let summary = model.queueSummary {
-                    HStack(spacing: 8) {
-                        Image(systemName: summary.failed > 0 ? "exclamationmark.triangle" : "checkmark.circle")
-                            .foregroundStyle(summary.failed > 0 ? .orange : .green)
-                        Text(Strings.summary(summary)).font(.callout)
-                        Spacer()
-                        Button {
-                            model.queueSummary = nil
-                        } label: {
-                            Image(systemName: "xmark")
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Image(systemName: summary.failed > 0 ? "exclamationmark.triangle" : "checkmark.circle")
+                                .foregroundStyle(summary.failed > 0 ? .orange : .green)
+                            Text(Strings.summary(summary)).font(.callout)
+                            Spacer()
+                            Button {
+                                model.queueSummary = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                            }
+                            .buttonStyle(.borderless)
                         }
-                        .buttonStyle(.borderless)
+                        ForEach(model.queueFailureMessages, id: \.self) { line in
+                            Text(line)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .lineLimit(2)
+                                .padding(.leading, 24)
+                        }
                     }
                 }
                 HStack {

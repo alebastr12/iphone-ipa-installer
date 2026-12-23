@@ -14,6 +14,11 @@ struct IPAInstallerApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button("\(Strings.about) \(Strings.appName)") { model.showAbout = true }
             }
+            CommandGroup(after: .appInfo) {
+                Button(Strings.checkUpdates) {
+                    Task { await model.checkForUpdates(silent: false) }
+                }
+            }
         }
     }
 }

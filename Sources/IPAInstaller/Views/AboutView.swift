@@ -22,14 +22,27 @@ struct AboutView: View {
             }
             .frame(minHeight: 170)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            if let status = model.updateStatusText {
+                Text(status)
+                    .font(.callout)
+                    .foregroundStyle(model.updateState.isFailure ? .red : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(Strings.licensesNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            HStack {
+            HStack(spacing: 8) {
                 Button(copied ? Strings.copied : Strings.copyDiagnostics) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(model.diagnosticsText, forType: .string)
                     copied = true
+                }
+                Button(Strings.checkUpdates) {
+                    Task { await model.checkForUpdates(silent: false) }
+                }
+                .disabled(model.isDownloadingUpdate)
+                Button(Strings.thirdPartyNotices) {
+                    model.openThirdPartyNotices()
                 }
                 Spacer()
                 Button(Strings.close) { model.showAbout = false }
@@ -37,6 +50,13 @@ struct AboutView: View {
             }
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: 640)
+    }
+}
+
+private extension UpdateState {
+    var isFailure: Bool {
+        if case .failed = self { return true }
+        return false
     }
 }

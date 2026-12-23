@@ -44,7 +44,16 @@ enum Strings {
     static let onboardingTitle = "Приложения для iPhone"
     static let onboardingSubtitle = "Войдите в Apple ID — приложение покажет ваши покупки (включая удалённые из App Store), скачает нужные IPA и установит их на подключённый iPhone."
     static let emptyLibrary = "В библиотеке пока нет приложений. Войдите в Apple ID — появятся ваши покупки."
+    static let emptyPurchases = "Покупок пока нет. Нажмите «Обновить список покупок» в меню аккаунта."
     static let nothingFound = "Ничего не найдено."
+    static let checkUpdates = "Проверить обновления…"
+    static let updateNow = "Обновить"
+    static let updateWhatsNew = "Что нового"
+    static let updateChecking = "Проверяю обновления…"
+    static let updateVerifying = "Проверка обновления…"
+    static let updateInstalling = "Установка обновления и перезапуск…"
+    static let updateBusyWithQueue = "Дождитесь завершения установки приложений и повторите обновление."
+    static let thirdPartyNotices = "Лицензии сторонних компонентов"
     static let signInRequiredForDownload = "Войдите в Apple ID, чтобы скачивать приложения."
     static let orphanNote = "Нет в покупках этого Apple ID"
     static let disclaimer = "Неофициальное приложение, не связано с Apple. Используйте только для приложений, купленных вашим Apple ID."
@@ -57,6 +66,9 @@ enum Strings {
     static let purchasedAt = "Покупка: "
 
     static func installSelected(_ count: Int) -> String { "Установить выбранные (\(count))" }
+    static func updateAvailable(_ version: String) -> String { "Доступно обновление \(version)" }
+    static func updateUpToDate(_ version: String) -> String { "У вас последняя версия (\(version))." }
+    static func updateDownloading(_ percent: Int) -> String { "Загрузка обновления… \(percent)%" }
     static func importedFromImazing(_ count: Int) -> String { "Импортировано \(count) приложений из iMazing." }
     static func importedPartial(_ imported: Int, failed: Int) -> String {
         "Импортировано \(imported) приложений из iMazing, не удалось \(failed). Подробности — в диагностике."
@@ -129,8 +141,8 @@ enum Strings {
             return "Готово"
         case .skipped(let reason):
             return "Пропущено: \(reason)"
-        case .failed:
-            return "Ошибка"
+        case .failed(let message, _):
+            return message.isEmpty ? "Ошибка" : "Ошибка: \(message)"
         case .cancelled:
             return "Отменено"
         }
