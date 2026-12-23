@@ -54,6 +54,22 @@ struct AppRowView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .contextMenu {
+            if let bundleID = row.bundleID {
+                Button(Strings.contextCopyBundle) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(bundleID, forType: .string)
+                }
+            }
+            if row.library != nil {
+                Button(Strings.contextRevealInFinder) { model.revealInFinder(row) }
+                Divider()
+                Button(Strings.contextDeleteFromLibrary, role: .destructive) {
+                    model.requestDeleteLibraryIPA(row)
+                }
+                .disabled(model.isQueueRunning)
+            }
+        }
     }
 
     @ViewBuilder

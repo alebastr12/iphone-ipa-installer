@@ -19,6 +19,21 @@ struct IPAInstallerApp: App {
                     Task { await model.checkForUpdates(silent: false) }
                 }
             }
+            CommandMenu("Действия") {
+                Button(Strings.find) { model.requestSearchFocus() }
+                    .keyboardShortcut("f", modifiers: .command)
+                Button(Strings.refresh) {
+                    Task {
+                        await model.refreshDevices()
+                        await model.refreshInstalled()
+                    }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                Divider()
+                Button(model.installButtonTitle) { model.installSelected() }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!model.canInstallSelected)
+            }
         }
     }
 }

@@ -29,11 +29,13 @@ import Testing
 }
 
 @Test func decodesDevices() throws {
-    let json = #"{"success":true,"devices":[{"udid":"00000000-0000000000000001","name":"iPhone Test","productType":"iPhone17,3","productVersion":"27.2.1","paired":true,"usb":true,"wireless":true,"batteryPercent":87}]}"#
+    let json = #"{"success":true,"devices":[{"udid":"00000000-0000000000000001","name":"iPhone Test","productType":"iPhone17,3","productVersion":"27.2.1","paired":true,"usb":true,"wireless":true,"batteryPercent":87,"onPower":true}]}"#
     struct DevicesEnvelope: Decodable { let success: Bool?; let devices: [DeviceInfo] }
     let d = try JSONDecoder().decode(DevicesEnvelope.self, from: Data(json.utf8))
     #expect(d.devices.first?.name == "iPhone Test")
     #expect(d.devices.first?.productVersion == "27.2.1")
+    #expect(d.devices.first?.batteryPercent == 87)
+    #expect(d.devices.first?.onPower == true)
 }
 
 @Test func launchArgumentsAndFreePort() throws {

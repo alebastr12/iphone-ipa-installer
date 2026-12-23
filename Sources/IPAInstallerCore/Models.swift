@@ -28,6 +28,22 @@ public struct DeviceInfo: Codable, Equatable, Identifiable, Sendable {
     public let paired: Bool?
     public let usb: Bool?
     public let wireless: Bool?
+    public let batteryPercent: Int?
+    public let onPower: Bool?
+
+    public init(udid: String, name: String, productVersion: String? = nil, productType: String? = nil,
+                paired: Bool? = nil, usb: Bool? = nil, wireless: Bool? = nil,
+                batteryPercent: Int? = nil, onPower: Bool? = nil) {
+        self.udid = udid
+        self.name = name
+        self.productVersion = productVersion
+        self.productType = productType
+        self.paired = paired
+        self.usb = usb
+        self.wireless = wireless
+        self.batteryPercent = batteryPercent
+        self.onPower = onPower
+    }
 
     public var id: String { udid }
 }
