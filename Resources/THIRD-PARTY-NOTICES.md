@@ -40,8 +40,11 @@ IPA Installer — неофициальное приложение, не связ
 - **netmuxd** — лицензия указана в `Licenses/netmuxd-LICENSE.txt`. Исходники:
   https://github.com/jkcoxson/netmuxd.
 
-Бинарные файлы `tools/` взяты из официального релиза `ipatool-webGUI` 2.8.1b-webGUI
+Бинарные файлы `tools/` для macOS взяты из официального релиза `ipatool-webGUI` 2.8.1b-webGUI
 (архив `ipatool-2.8.1b-webGUI-arm64-macOS.zip`) и подписываются при сборке без
-изменения кода. Для выполнения требований LGPL/GPL соответствующий исходный код
-доступен по ссылкам выше и может быть пересобран из этих репозиториев; письменное
+изменения кода. Для Windows используются `ipatool.exe` и `tools/` из архива
+`ipatool-2.8.1b-webGUI-windows.zip` того же релиза (сборка libimobiledevice для Windows —
+L1ghtmann/libimobiledevice, netmuxd — jkcoxson/netmuxd v0.4.4; текст лицензии netmuxd
+лежит рядом с `netmuxd.exe`). Для выполнения требований LGPL/GPL соответствующий исходный
+код доступен по ссылкам выше и может быть пересобран из этих репозиториев; письменное
 предложение исходников — репозиторий приложения.
