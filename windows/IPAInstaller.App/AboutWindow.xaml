@@ -1,0 +1,32 @@
+<Window x:Class="IPAInstaller.App.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="О программе"
+        Width="700"
+        Height="560"
+        MinWidth="480"
+        MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{StaticResource CardBackground}"
+        FontFamily="Segoe UI"
+        FontSize="13">
+    <DockPanel Margin="16">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <TextBlock x:Name="CopiedText" Text="Скопировано" Visibility="Collapsed"
+                       Foreground="{StaticResource Success}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Button Content="Скопировать диагностику" Style="{StaticResource SecondaryButton}"
+                    Click="CopyButton_Click" Margin="0,0,8,0"/>
+            <Button Content="Закрыть" Style="{StaticResource PrimaryButton}"
+                    Click="CloseButton_Click" IsCancel="True"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <TextBlock x:Name="HeaderText" Text="IPA Installer" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Неофициальное приложение, не связано с Apple. Используйте только для приложений, купленных вашим Apple ID."
+                       Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
+        <TextBox x:Name="DiagnosticsBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                 VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"
+                 Background="#F8FAFC" BorderBrush="{StaticResource BorderBrushLight}" Padding="8"/>
+    </DockPanel>
+</Window>

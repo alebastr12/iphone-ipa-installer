@@ -1,0 +1,37 @@
+<Window x:Class="IPAInstaller.App.SignInWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Вход в Apple ID"
+        Width="430"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{StaticResource CardBackground}"
+        FontFamily="Segoe UI"
+        FontSize="13"
+        Closing="Window_Closing">
+    <StackPanel Margin="20">
+        <TextBlock Text="Apple ID (email)" Foreground="{StaticResource TextSecondary}" FontSize="12"/>
+        <TextBox x:Name="EmailBox" Margin="0,4,0,10" Padding="8,5" Height="32" VerticalContentAlignment="Center"/>
+
+        <TextBlock Text="Пароль" Foreground="{StaticResource TextSecondary}" FontSize="12"/>
+        <PasswordBox x:Name="PasswordBox" Margin="0,4,0,10" Padding="8,5" Height="32" VerticalContentAlignment="Center"/>
+
+        <StackPanel x:Name="CodePanel" Visibility="Collapsed" Margin="0,0,0,10">
+            <TextBlock Text="Код 2FA (6 цифр)" Foreground="{StaticResource TextSecondary}" FontSize="12"/>
+            <TextBox x:Name="CodeBox" Margin="0,4,0,2" Padding="8,5" Height="32" VerticalContentAlignment="Center"/>
+            <TextBlock Text="Код из приложения или СМС" Style="{StaticResource CaptionText}"/>
+        </StackPanel>
+
+        <TextBlock x:Name="ErrorText" Foreground="{StaticResource Danger}" TextWrapping="Wrap"
+                   Margin="0,0,0,10" Visibility="Collapsed"/>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CancelButton" Content="Отмена" Style="{StaticResource SecondaryButton}"
+                    Click="CancelButton_Click" IsCancel="True" Margin="0,0,8,0"/>
+            <Button x:Name="PrimaryButton" Content="Войти" Style="{StaticResource PrimaryButton}"
+                    Click="PrimaryButton_Click" IsDefault="True" MinWidth="110"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

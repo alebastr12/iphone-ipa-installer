@@ -1,0 +1,105 @@
+name: Windows build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'windows/**'
+      - 'scripts/build-windows.sh'
+      - '.github/workflows/windows.yml'
+      - 'Resources/**'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test core (Windows)
+        run: dotnet test windows/IPAInstaller.Core.Tests/IPAInstaller.Core.Tests.csproj -c Release --nologo
+
+      - name: Download engine
+        shell: pwsh
+        run: |
+          $version = "2.8.1b-webGUI"
+          $name = "ipatool-$version-windows.zip"
+          $url = "https://github.com/pdx15/ipatool-webGUI/releases/download/$version/$name"
+          New-Item -ItemType Directory -Force vendor/cache | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile "vendor/cache/$name"
+          $hash = (Get-FileHash "vendor/cache/$name" -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "a8830219df7f63952d8b1fe51f449a9725ebf3ccf282437eb662cdb390fcc85d") {
+            throw "engine sha256 mismatch: $hash"
+          }
+
+      - name: Publish WPF app
+        run: >
+          dotnet publish windows/IPAInstaller.App/IPAInstaller.App.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=None -p:DebugSymbols=false
+          -o build-win/publish --nologo
+
+      - name: Smoke test WPF window
+        shell: pwsh
+        run: |
+          $errorFile = Join-Path $env:TEMP "ipa-smoke-error.txt"
+          Remove-Item $errorFile -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "build-win/publish/IPAInstaller.exe" -ArgumentList "--smoke-test" -Wait -PassThru
+          if (Test-Path $errorFile) {
+            Get-Content $errorFile
+            Remove-Item $errorFile -ErrorAction SilentlyContinue
+          }
+          if ($p.ExitCode -ne 0) { throw "WPF smoke test failed with exit code $($p.ExitCode)" }
+
+      - name: Assemble Windows package
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path windows/IPAInstaller.App/IPAInstaller.App.csproj -Pattern '<Version>(.*)</Version>').Matches[0].Groups[1].Value
+          $out = "build-win"
+          $app = Join-Path $out "IPA Installer"
+          New-Item -ItemType Directory -Force "$out/engine", "$app/Helpers" | Out-Null
+          Expand-Archive -Path "vendor/cache/ipatool-2.8.1b-webGUI-windows.zip" -DestinationPath "$out/engine" -Force
+          $inner = Get-ChildItem "$out/engine" -Directory | Select-Object -First 1
+          Copy-Item "$out/publish/IPAInstaller.exe" "$app/IPA Installer.exe"
+          Copy-Item "$inner/ipatool.exe" "$app/Helpers/ipatool.exe"
+          if (Test-Path "$inner/Apps_ID_List.txt") { Copy-Item "$inner/Apps_ID_List.txt" "$app/Helpers/Apps_ID_List.txt" }
+          Copy-Item "$inner/tools" "$app/Helpers/tools" -Recurse
+          Copy-Item "Resources/THIRD-PARTY-NOTICES.md" "$app/THIRD-PARTY-NOTICES.md"
+          Copy-Item "Resources/Licenses" "$app/Licenses" -Recurse
+          (Get-Content "windows/README-WINDOWS.txt" -Raw).Replace("@VERSION@", $version) | Set-Content "$app/README-WINDOWS.txt" -Encoding UTF8
+          $zip = "$out/IPAInstaller-$version-win-x64.zip"
+          Remove-Item $zip -ErrorAction SilentlyContinue
+          Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ASCII
+          Get-Content "$zip.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IPAInstaller-win-x64
+          path: build-win/IPAInstaller-*-win-x64.zip*
+
+      - name: Attach package to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $zip = Get-ChildItem build-win/IPAInstaller-*-win-x64.zip | Select-Object -First 1
+          $sha = "$($zip.FullName).sha256"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) { throw "Release $tag не найден — сначала создайте релиз" }
+          gh release upload $tag $zip.FullName $sha --clobber

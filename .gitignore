@@ -3,3 +3,7 @@ build/
 vendor/
 .DS_Store
 *.xcuserstate
+build-win/
+windows/**/bin/
+windows/**/obj/
+*.user
