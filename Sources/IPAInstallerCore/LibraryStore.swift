@@ -82,8 +82,10 @@ public actor LibraryStore {
             let targetName = "\(meta.bundleID).ipa"
             if fileName != targetName {
                 let target = appsDirectory.appendingPathComponent(targetName)
-                if fm.fileExists(atPath: target.path) {
-                    try? fm.removeItem(at: target)
+                if fm.fileExists(atPath: target.path) || result[meta.bundleID] != nil {
+                    // Другой IPA с тем же bundleID уже лежит в библиотеке: не перезаписываем
+                    // и не удаляем файлы — дубль просто не индексируется.
+                    continue
                 }
                 try? fm.moveItem(at: file, to: target)
                 finalURL = target
@@ -124,6 +126,16 @@ public actor LibraryStore {
             try saveIndex(result)
         }
         return result
+    }
+
+    /// Убирает недокачанные/временные файлы из Library/.downloads (например, после
+    /// аварийного завершения приложения). Вызывается при старте, когда очередь пуста.
+    public func cleanDownloads() {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: downloadsDirectory, includingPropertiesForKeys: nil) else { return }
+        for item in items {
+            try? fm.removeItem(at: item)
+        }
     }
 
     public func writeSINF(_ data: Data, bundleID: String, dsid: String) throws -> String {

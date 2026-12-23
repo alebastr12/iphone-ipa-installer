@@ -52,3 +52,31 @@ private func tempStore() -> LibraryStore {
     let after = try await store.load()
     #expect(after["com.bscmsc.vsepoluchitsy"] == nil)
 }
+
+@Test func duplicateBundleIDFilesDoNotOverwriteEachOther() async throws {
+    let store = tempStore()
+    try FileManager.default.createDirectory(at: store.appsDirectory, withIntermediateDirectories: true)
+    try makeIPA(at: store.appsDirectory.appendingPathComponent("dup-a.ipa"), bundleID: "com.example.dup", name: "Dup A", version: "1.0", build: "1", executable: "DupA")
+    try makeIPA(at: store.appsDirectory.appendingPathComponent("dup-b.ipa"), bundleID: "com.example.dup", name: "Dup B", version: "2.0", build: "2", executable: "DupB")
+    let loaded = try await store.load()
+    #expect(loaded["com.example.dup"] != nil)
+    let ipaFiles = try FileManager.default.contentsOfDirectory(atPath: store.appsDirectory.path).filter { $0.hasSuffix(".ipa") }
+    #expect(ipaFiles.count == 2)
+    _ = try await store.load()
+    let again = try FileManager.default.contentsOfDirectory(atPath: store.appsDirectory.path).filter { $0.hasSuffix(".ipa") }
+    #expect(again.count == 2)
+}
+
+@Test func cleanDownloadsRemovesPartialFiles() async throws {
+    let store = tempStore()
+    try FileManager.default.createDirectory(at: store.downloadsDirectory, withIntermediateDirectories: true)
+    try Data("partial".utf8).write(to: store.downloadsDirectory.appendingPathComponent("partial.ipa.tmp"))
+    try Data("partial2".utf8).write(to: store.downloadsDirectory.appendingPathComponent("x.ipa"))
+    try FileManager.default.createDirectory(at: store.appsDirectory, withIntermediateDirectories: true)
+    try makeIPA(at: store.appsDirectory.appendingPathComponent("com.example.keep.ipa"), bundleID: "com.example.keep", name: "Keep", version: "1.0", build: "1", executable: "Keep")
+    await store.cleanDownloads()
+    let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: store.downloadsDirectory.path)) ?? []
+    #expect(leftovers.isEmpty)
+    let apps = try FileManager.default.contentsOfDirectory(atPath: store.appsDirectory.path)
+    #expect(apps.contains("com.example.keep.ipa"))
+}
