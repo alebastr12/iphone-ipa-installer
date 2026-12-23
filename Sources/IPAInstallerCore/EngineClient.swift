@@ -15,9 +15,16 @@ public struct EngineClient: EngineClientProtocol {
     private let baseURL: URL
     private let session: URLSession
 
-    public init(baseURL: URL, session: URLSession = .shared) {
+    public init(baseURL: URL, session: URLSession? = nil) {
         self.baseURL = baseURL
-        self.session = session
+        if let session {
+            self.session = session
+        } else {
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 30
+            config.timeoutIntervalForResource = 300
+            self.session = URLSession(configuration: config)
+        }
     }
 
     public func status() async throws -> EngineStatus {
@@ -53,11 +60,26 @@ public struct EngineClient: EngineClientProtocol {
         let request = try makeRequest(path: "api/purchases", method: "GET", query: query, timeout: 180)
         let (data, http) = try await send(request)
         try ensureOK(data: data, http: http)
-        let response = try decode(PurchasesResponse.self, from: data)
-        if !response.success {
-            throw EngineError(message: errorMessage(from: data) ?? "Не удалось получить список покупок")
+        // Сначала проверяем success/message: при success=false движок может не прислать items.
+        struct Envelope: Decodable {
+            let success: Bool?
+            let message: String?
+            let count: Int?
+            let cached: Bool?
+            let fetchedAt: TimeInterval?
+            let items: [PurchaseItem]?
         }
-        return response
+        let envelope: Envelope
+        do {
+            envelope = try JSONDecoder().decode(Envelope.self, from: data)
+        } catch {
+            throw EngineError(message: "Не удалось разобрать ответ движка")
+        }
+        if envelope.success == false {
+            throw EngineError(message: envelope.message ?? errorMessage(from: data) ?? "Не удалось получить список покупок")
+        }
+        return PurchasesResponse(success: true, count: envelope.count, cached: envelope.cached,
+                                 fetchedAt: envelope.fetchedAt, items: envelope.items ?? [])
     }
 
     public func startDownload(accountId: String, appId: Int64, bundleId: String?, appName: String, outputDirectory: URL) async throws -> String {

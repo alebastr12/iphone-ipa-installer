@@ -126,3 +126,9 @@ actor StubRunner: ProcessRunning {
     #expect(!log.isEmpty)
     #expect(log.utf8.count <= 65_536)
 }
+
+@Test func logoutMessageWrapsRawError() {
+    let message = ErrorText.logoutMessage(for: "HTTP 500")
+    #expect(message.contains("Не удалось выйти из аккаунта"))
+    #expect(message.contains("HTTP 500"))
+}

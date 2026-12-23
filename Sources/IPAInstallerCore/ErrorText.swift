@@ -66,6 +66,11 @@ public enum ErrorText {
         return "Не удалось получить список приложений на iPhone."
     }
 
+    public static func logoutMessage(for raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Не удалось выйти из аккаунта." : "Не удалось выйти из аккаунта: \(trimmed)"
+    }
+
     public static func purchasesMessage(for raw: String) -> String {
         let text = raw.lowercased()
         if text.contains("unauthorized") || text.contains("sign in") || text.contains("authenticated")

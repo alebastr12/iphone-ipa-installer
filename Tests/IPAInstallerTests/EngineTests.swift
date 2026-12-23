@@ -117,3 +117,30 @@ final class HangingURLProtocol: URLProtocol {
     proc.waitUntilExit()
     #expect(proc.terminationReason == .uncaughtSignal)
 }
+
+final class StaticResponseURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var handler: ((URLRequest) -> (Int, Data))?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let (status, data) = Self.handler?(request) ?? (500, Data())
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@Test func purchasesSurfacesEngineMessageWhenSuccessFalse() async throws {
+    StaticResponseURLProtocol.handler = { _ in (200, Data(#"{"success":false,"message":"you must select an authenticated Apple ID account to view purchases"}"#.utf8)) }
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [StaticResponseURLProtocol.self]
+    let client = EngineClient(baseURL: URL(string: "http://127.0.0.1:1")!, session: URLSession(configuration: config))
+    do {
+        _ = try await client.purchases(accountId: "acc", refresh: false)
+        Issue.record("expected EngineError")
+    } catch let error as EngineError {
+        #expect(error.message.contains("authenticated"))
+    }
+}
