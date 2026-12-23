@@ -61,3 +61,27 @@ xcrun stapler validate "build/IPA Installer.app"  # validate action worked
    Для самообновления имя архива должно быть `IPAInstaller-<версия>-arm64.zip`, рядом —
    `<архив>.sha256`; приложение проверяет его SHA-256 и подпись Developer ID (Team ID
    `YB4B8ZSCP5`) перед заменой `.app`.
+
+
+## Windows-версия
+
+Windows-клиент написан на C#/.NET 10 (WPF) в `windows/` и собирается на macOS/Linux
+или в GitHub Actions (`windows-latest`). Нужен .NET SDK 10 и Python 3 (для упаковки zip):
+
+```bash
+./scripts/build-windows.sh
+# build-win/IPAInstaller-<версия>-win-x64.zip + .sha256
+```
+
+Скрипт проверяет SHA-256 архива движка `ipatool-2.8.1b-webGUI-windows.zip`, прогоняет
+42 теста ядра, публикует self-contained single-file exe (`win-x64`) и кладёт в архив
+`Helpers/ipatool.exe`, `Helpers/tools/`, лицензии и `README-WINDOWS.txt`.
+
+Workflow `.github/workflows/windows.yml` на `windows-latest` прогоняет тесты, собирает
+пакет, проверяет запуск `ipatool.exe --version` / `ideviceinstaller.exe --version` и
+делает smoke-тест упакованного приложения с движком (`IPA Installer.exe --smoke-test-main`).
+По тегу `v*` workflow прикрепляет Windows-архив и `.sha256` к существующему релизу.
+
+Сертификата Authenticode пока нет, поэтому Windows-сборка не подписана и SmartScreen
+может предупреждать при первом запуске. Для публичного релиза без предупреждений нужен
+Code Signing сертификат и подпись exe (`signtool`) в сборке.
