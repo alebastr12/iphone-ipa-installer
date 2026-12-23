@@ -64,3 +64,11 @@ private func lib(_ bid: String, name: String? = nil, appID: Int64?, version: Str
     #expect(byID["app:2"]?.isRemovedFromStore == false)
     #expect(byID["lib:com.bscmsc.vsepoluchitsy"]?.isRemovedFromStore == true)
 }
+
+@Test func addFundsPurchaseHistoryRecordsAreNotShownAsApps() {
+    let topUp = PurchaseItem(appId: 82084114057631, bundleId: "", name: "1 000 RUB Add Funds to Apple Account", version: nil, purchaseDate: "2022-03-06 00:00:00", platforms: ["iphone"], hiddenFromStorefront: true)
+    let topUpKzt = PurchaseItem(appId: 82094195138384, bundleId: "", name: "₸5 000,00 Add Funds to Apple Account", version: nil, purchaseDate: "2026-11-12 00:00:00", platforms: ["iphone"], hiddenFromStorefront: true)
+    let app = PurchaseItem(appId: 1269004107, bundleId: "", name: "1HD Music Television", version: nil, purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: true)
+    let rows = RowBuilder.build(purchases: [topUp, topUpKzt, app], library: [:], installed: [:], isSignedIn: true)
+    #expect(rows.map(\.id) == ["app:1269004107"])
+}

@@ -4,7 +4,7 @@ public enum RowBuilder {
     public static func build(purchases: [PurchaseItem], library: [String: LibraryEntry],
                              installed: [String: String], isSignedIn: Bool) -> [AppRow] {
         let activePurchases = isSignedIn ? purchases : []
-        let eligible = activePurchases.filter { isIPhoneCompatible($0) }
+        let eligible = activePurchases.filter { isIPhoneCompatible($0) && isApplicationPurchase($0) }
 
         var libraryByAppID: [Int64: LibraryEntry] = [:]
         for entry in library.values.sorted(by: { $0.bundleID < $1.bundleID }) {
@@ -96,6 +96,22 @@ public enum RowBuilder {
     private static func isIPhoneCompatible(_ purchase: PurchaseItem) -> Bool {
         guard let platforms = purchase.platforms, !platforms.isEmpty else { return true }
         return platforms.contains { $0.lowercased() == "iphone" || $0.lowercased() == "ipad" }
+    }
+
+    /// В историю покупок Apple попадают не только приложения, но и пополнения баланса
+    /// Apple Account (огромные item-id вида 82084114057631 и имя «… Add Funds to Apple
+    /// Account»). Такие записи не являются приложениями и в списке не показываются.
+    private static func isApplicationPurchase(_ purchase: PurchaseItem) -> Bool {
+        if purchase.appId <= 0 || purchase.appId >= 10_000_000_000 {
+            return false
+        }
+        let name = purchase.name.lowercased()
+        if name.contains("add funds to apple account")
+            || name.contains("пополнить счет apple account")
+            || name.contains("пополнение счета apple account") {
+            return false
+        }
+        return true
     }
 
     private static func normalized(_ value: String?) -> String? {
