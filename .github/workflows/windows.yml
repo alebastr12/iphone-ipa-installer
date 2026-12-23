@@ -86,6 +86,24 @@ jobs:
           "$hash  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ASCII
           Get-Content "$zip.sha256"
 
+      - name: Smoke test packaged app with bundled engine
+        shell: pwsh
+        run: |
+          & "build-win/IPA Installer/Helpers/ipatool.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "ipatool.exe --version failed" }
+          & "build-win/IPA Installer/Helpers/tools/ideviceinstaller.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "ideviceinstaller.exe --version failed" }
+          & "build-win/IPA Installer/Helpers/tools/idevice_id.exe" --version
+          $errorFile = Join-Path $env:TEMP "ipa-smoke-error.txt"
+          Remove-Item $errorFile -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "build-win/IPA Installer/IPA Installer.exe" -ArgumentList "--smoke-test-main" -Wait -PassThru
+          if (Test-Path $errorFile) {
+            Get-Content $errorFile
+            Remove-Item $errorFile -ErrorAction SilentlyContinue
+          }
+          if ($p.ExitCode -ne 0) { throw "Packaged app smoke test failed with exit code $($p.ExitCode)" }
+          Get-Process ipatool -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
       - uses: actions/upload-artifact@v4
         with:
           name: IPAInstaller-win-x64

@@ -81,6 +81,10 @@ public partial class MainWindow : Window
         _uiInitialized = true;
     }
 
+    public bool IsMainContentVisible => MainContent.Visibility == Visibility.Visible;
+    public bool IsFailureVisible => FailurePanel.Visibility == Visibility.Visible;
+    public string FailureMessage => EngineFailureText.Text;
+
     private string CurrentVersion
     {
         get
