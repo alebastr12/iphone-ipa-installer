@@ -88,3 +88,26 @@ import Foundation
     model.requestSearchFocus()
     #expect(model.searchFocusRequest == before + 1)
 }
+
+@MainActor
+@Test func accountFilterLimitsVisibleRows() throws {
+    let model = AppModel()
+    let a = try JSONDecoder().decode(PurchaseItem.self, from: Data(#"{"appId":1,"bundleId":"com.a.app","name":"A","version":"1.0","platforms":["iphone"]}"#.utf8))
+    let b = try JSONDecoder().decode(PurchaseItem.self, from: Data(#"{"appId":2,"bundleId":"com.b.app","name":"B","version":"1.0","platforms":["iphone"]}"#.utf8))
+    let rows = RowBuilder.build(accounts: [
+        AccountPurchases(accountID: "a", email: "a@example.com", purchases: [a]),
+        AccountPurchases(accountID: "b", email: "b@example.com", purchases: [b]),
+    ], library: [:], installed: [:], isSignedIn: true)
+    model.rows = rows
+    model.accountFilter = "b"
+    #expect(model.visibleRows.map(\.name) == ["B"])
+    model.accountFilter = nil
+    #expect(model.visibleRows.count == 2)
+}
+
+@Test func phaseTextShowsDownloadMegabytesAndSpeed() {
+    let text = Strings.phaseText(.downloading(bytesRead: 120 * 1024 * 1024, totalBytes: 350 * 1024 * 1024, speed: "2 МБ/с"))
+    #expect(text.contains("34%"))
+    #expect(text.contains("/"))
+    #expect(text.contains("2 МБ/с"))
+}

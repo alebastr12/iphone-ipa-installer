@@ -132,3 +132,25 @@ actor StubRunner: ProcessRunning {
     #expect(message.contains("Не удалось выйти из аккаунта"))
     #expect(message.contains("HTTP 500"))
 }
+
+
+@Test func networkTransportAddsFlagToInstalledListAndInstall() async throws {
+    let runner = StubRunner(results: [
+        .init(exitCode: 0, stdout: "[]", stderr: ""),
+        .init(exitCode: 0, stdout: "Install: Complete", stderr: ""),
+    ])
+    let svc = DeviceService(runner: runner, toolsDirectory: URL(fileURLWithPath: "/tools"))
+    _ = try await svc.installedApps(udid: "U1", transport: .network)
+    _ = try await svc.install(udid: "U1", ipaURL: URL(fileURLWithPath: "/x.ipa"), sinfURLs: [], metadataURL: nil, transport: .network, onLine: nil)
+    let calls = await runner.calls
+    #expect(Array(calls[0].arguments.prefix(3)) == ["-n", "-u", "U1"])
+    #expect(Array(calls[1].arguments.prefix(4)) == ["-n", "-u", "U1", "install"])
+}
+
+@Test func networkInstallErrorsSuggestWiFiPairing() {
+    let message = ErrorText.installMessage(for: "Could not connect to lockdownd: Mux error (-8)", network: true)
+    #expect(message.contains("Wi-Fi"))
+    #expect(message.contains("кабель"))
+    #expect(ErrorText.installMessage(for: "Could not connect to lockdownd", network: false).contains("отключён"))
+    #expect(ErrorText.installedListMessage(for: "Could not connect to lockdownd: Mux error", network: true).contains("Wi-Fi"))
+}

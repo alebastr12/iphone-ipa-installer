@@ -70,7 +70,7 @@ actor FakeEngine: EngineClientProtocol {
 }
 
 actor FakeDevice: DeviceServiceProtocol {
-    struct Call: Equatable, Sendable { let udid: String; let ipaURL: URL; let sinfURLs: [URL]; let metadataURL: URL? }
+    struct Call: Equatable, Sendable { let udid: String; let ipaURL: URL; let sinfURLs: [URL]; let metadataURL: URL?; let transport: DeviceTransport }
     var installed: [Call] = []
     var errorToThrow: DeviceInstallError?
     var linesToEmit: [String] = []
@@ -79,9 +79,9 @@ actor FakeDevice: DeviceServiceProtocol {
     func setError(_ error: DeviceInstallError?) { errorToThrow = error }
     func configureHangingInstall() { hangInstall = true }
 
-    func installedApps(udid: String) async throws -> [InstalledApp] { [] }
-    func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?, onLine: (@Sendable (String) -> Void)?) async throws -> String {
-        installed.append(Call(udid: udid, ipaURL: ipaURL, sinfURLs: sinfURLs, metadataURL: metadataURL))
+    func installedApps(udid: String, transport: DeviceTransport) async throws -> [InstalledApp] { [] }
+    func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?, transport: DeviceTransport, onLine: (@Sendable (String) -> Void)?) async throws -> String {
+        installed.append(Call(udid: udid, ipaURL: ipaURL, sinfURLs: sinfURLs, metadataURL: metadataURL, transport: transport))
         if hangInstall { try await Task.sleep(for: .seconds(5)) }
         for line in linesToEmit { onLine?(line) }
         if let errorToThrow { throw errorToThrow }
@@ -243,4 +243,32 @@ actor FakeDevice: DeviceServiceProtocol {
     #expect(summary.cancelled == 1)
     #expect(summary.failed == 0)
     #expect(updates.snapshot().last?.phase == .cancelled)
+}
+
+
+@Test func refreshLibraryDownloadsAndAdoptsWithoutInstalling() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("coord-\(UUID().uuidString)")
+    let store = LibraryStore(root: root)
+    let src = root.appendingPathComponent("old.ipa")
+    try makeIPA(at: src, bundleID: "ru.avito.app", name: "Авито", version: "191.0", build: "191", executable: "Avito")
+    let oldMeta = try await IPAMetadataReader.read(ipaURL: src)
+    let entry = try await store.importIPA(source: src, metadata: oldMeta, appID: 417281773, accountID: nil, dsid: nil, sinfFiles: [], metadataFile: nil, iconData: nil, sourceKind: "imazing")
+    let purchase = try JSONDecoder().decode(PurchaseItem.self, from: Data(#"{"appId":417281773,"bundleId":"ru.avito.app","name":"Авито","version":"200.5","platforms":["iphone"]}"#.utf8))
+    let row = AppRow(id: "app:acc:417281773", appId: 417281773, bundleID: "ru.avito.app", name: "Авито", targetVersion: "191.0", installedVersion: nil,
+                     state: .inLibrary(version: "191.0"), isInActivePurchases: true, isHiddenPurchase: false, purchase: purchase, library: entry)
+    let engine = FakeEngine()
+    await engine.configureNextDownload { dir in
+        let ipa = dir.appendingPathComponent("Avito_200.5.ipa")
+        try makeIPA(at: ipa, bundleID: "ru.avito.app", name: "Авито", version: "200.5", build: "2005", executable: "Avito")
+        return ipa
+    }
+    let device = FakeDevice()
+    let coord = InstallCoordinator(engine: engine, device: device, library: store, pollInterval: .milliseconds(10))
+    let updates = UpdateCollector()
+    let summary = await coord.refreshLibrary(.init(row: row, accountID: "acc"), onUpdate: { updates.append($0) })
+    #expect(summary == QueueSummary(installed: 1, skipped: 0, failed: 0, cancelled: 0))
+    #expect(await device.installed.isEmpty)
+    let entries = try await store.load()
+    #expect(entries["ru.avito.app"]?.version == "200.5")
+    #expect(updates.snapshot().last?.phase == .done)
 }

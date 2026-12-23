@@ -4,11 +4,23 @@ public struct InstallRequest: Equatable, Sendable {
     public let row: AppRow
     public let accountID: String
     public let deviceUDID: String
+    public let transport: DeviceTransport
 
-    public init(row: AppRow, accountID: String, deviceUDID: String) {
+    public init(row: AppRow, accountID: String, deviceUDID: String, transport: DeviceTransport = .usb) {
         self.row = row
         self.accountID = accountID
         self.deviceUDID = deviceUDID
+        self.transport = transport
+    }
+}
+
+public struct LibraryRefreshRequest: Equatable, Sendable {
+    public let row: AppRow
+    public let accountID: String
+
+    public init(row: AppRow, accountID: String) {
+        self.row = row
+        self.accountID = accountID
     }
 }
 
@@ -102,7 +114,7 @@ public actor InstallCoordinator {
                 let progressBox = ProgressBox()
                 _ = try await device.install(
                     udid: request.deviceUDID, ipaURL: ipaURL, sinfURLs: sinfURLs,
-                    metadataURL: metadataURL,
+                    metadataURL: metadataURL, transport: request.transport,
                     onLine: { line in
                         if let update = progressBox.consume(line) {
                             onUpdate(JobUpdate(rowID: row.id, phase: .installing(progress: update.progress, stage: update.stage)))
@@ -141,6 +153,70 @@ public actor InstallCoordinator {
             }
         }
 
+        return summary
+    }
+
+    /// Скачивает последнюю версию приложения из App Store и заменяет ею IPA в библиотеке
+    /// (без установки на устройство).
+    public func refreshLibrary(_ request: LibraryRefreshRequest,
+                               onUpdate: @escaping @Sendable (JobUpdate) -> Void) async -> QueueSummary {
+        var summary = QueueSummary()
+        let row = request.row
+        guard let appId = row.appId else {
+            onUpdate(JobUpdate(rowID: row.id, phase: .failed(message: "Нет идентификатора приложения", log: "")))
+            summary.failed += 1
+            return summary
+        }
+        var downloadJobId: String?
+        onUpdate(JobUpdate(rowID: row.id, phase: .queued))
+        do {
+            onUpdate(JobUpdate(rowID: row.id, phase: .downloading(bytesRead: 0, totalBytes: 0, speed: nil)))
+            let downloadEngine = self.engine
+            let accountID = request.accountID
+            let bundleID = row.bundleID
+            let appName = row.name
+            let outputDirectory = library.downloadsDirectory
+            let jobId = try await Task.detached {
+                try await downloadEngine.startDownload(
+                    accountId: accountID, appId: appId, bundleId: bundleID,
+                    appName: appName, outputDirectory: outputDirectory)
+            }.value
+            downloadJobId = jobId
+            try Task.checkCancellation()
+            let outputPath = try await waitForDownload(jobId: jobId, rowID: row.id, onUpdate: onUpdate)
+            let tempURL = URL(fileURLWithPath: outputPath)
+            guard FileManager.default.fileExists(atPath: tempURL.path) else {
+                throw EngineError(message: "Скачанный файл не найден")
+            }
+            let metadata = try await IPAMetadataReader.read(ipaURL: tempURL)
+            _ = try await library.adoptDownloadedIPA(tempURL: tempURL, metadata: metadata, appID: appId, accountID: accountID)
+            onUpdate(JobUpdate(rowID: row.id, phase: .done))
+            summary.installed += 1
+        } catch is CancellationError {
+            if let downloadJobId {
+                await cancelDownloadDetached(downloadJobId)
+                cleanupDownloads()
+            }
+            onUpdate(JobUpdate(rowID: row.id, phase: .cancelled))
+            summary.cancelled += 1
+        } catch let error as EngineError {
+            if let downloadJobId {
+                await cancelDownloadDetached(downloadJobId)
+                cleanupDownloads()
+            }
+            onUpdate(JobUpdate(rowID: row.id, phase: .failed(
+                message: ErrorText.downloadMessage(for: error.message, appName: row.name), log: error.message)))
+            summary.failed += 1
+        } catch {
+            if let downloadJobId {
+                await cancelDownloadDetached(downloadJobId)
+                cleanupDownloads()
+            }
+            onUpdate(JobUpdate(rowID: row.id, phase: .failed(
+                message: "Не удалось обновить IPA в библиотеке. Подробности — в логе.",
+                log: String(describing: error))))
+            summary.failed += 1
+        }
         return summary
     }
 

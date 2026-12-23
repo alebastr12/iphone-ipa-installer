@@ -57,7 +57,8 @@ final class AppModel {
     var updateState: UpdateState = .idle
     var deviceToolsVersion: String?
     var installedVersions: [String: String] = [:]
-    var purchases: [PurchaseItem] = []
+    var purchasesByAccount: [String: [PurchaseItem]] = [:]
+    var accountFilter: String?
     var library: [String: LibraryEntry] = [:]
     var rows: [AppRow] = []
     var selectedIDs: Set<String> = []
@@ -123,8 +124,21 @@ final class AppModel {
         return base.appendingPathComponent("IPA Installer", isDirectory: true)
     }
 
+    var signedInAccounts: [EngineAccount] {
+        guard let status else { return [] }
+        let authenticated = status.accounts.filter { $0.authenticated }
+        if !authenticated.isEmpty { return authenticated }
+        if let account = status.account, account.authenticated { return [account] }
+        if let account = status.activeAccount, status.authenticated { return [account] }
+        return []
+    }
+
+    var hasMultipleAccounts: Bool {
+        signedInAccounts.count > 1
+    }
+
     var isSignedIn: Bool {
-        status?.authenticated == true && status?.activeAccount != nil
+        !signedInAccounts.isEmpty
     }
 
     var iconsDirectory: URL {
@@ -133,6 +147,9 @@ final class AppModel {
 
     var visibleRows: [AppRow] {
         var result = rows
+        if let accountFilter {
+            result = result.filter { $0.accountID == accountFilter }
+        }
         if storeFilter == .removedFromStore {
             result = result.filter(\.isRemovedFromStore)
         }
@@ -322,7 +339,7 @@ final class AppModel {
 
         await refreshDevices()
         await refreshInstalled()
-        if isSignedIn && purchases.isEmpty {
+        if isSignedIn {
             await refreshPurchases(refresh: false)
         }
         rebuildRows()
@@ -377,7 +394,7 @@ final class AppModel {
             return
         }
         do {
-            let apps = try await deviceService.installedApps(udid: device.udid)
+            let apps = try await deviceService.installedApps(udid: device.udid, transport: device.transport)
             var map: [String: String] = [:]
             for app in apps where map[app.bundleID] == nil {
                 map[app.bundleID] = app.version
@@ -390,26 +407,49 @@ final class AppModel {
     }
 
     func refreshPurchases(refresh: Bool) async {
-        guard let engine, isSignedIn, let account = status?.activeAccount else {
-            purchases = []
+        guard let engine else {
+            purchasesByAccount = [:]
+            rebuildRows()
+            return
+        }
+        let accounts = signedInAccounts
+        guard !accounts.isEmpty else {
+            purchasesByAccount = [:]
             rebuildRows()
             return
         }
         isRefreshingPurchases = true
         defer { isRefreshingPurchases = false }
-        do {
-            let response = try await engine.purchases(accountId: account.id, refresh: refresh)
-            purchases = response.items
-            lastPurchasesRefresh = Date(timeIntervalSince1970: response.fetchedAt ?? Date().timeIntervalSince1970)
-            if bannerIsError {
-                bannerMessage = nil
-                bannerIsError = false
+        var newMap: [String: [PurchaseItem]] = [:]
+        var firstError: String?
+        var latestFetched: Date?
+        for account in accounts {
+            do {
+                let response = try await engine.purchases(accountId: account.id, refresh: refresh)
+                newMap[account.id] = response.items
+                if let fetchedAt = response.fetchedAt {
+                    let date = Date(timeIntervalSince1970: fetchedAt)
+                    latestFetched = max(latestFetched ?? date, date)
+                }
+            } catch {
+                if firstError == nil { firstError = error.localizedDescription }
+                if let existing = purchasesByAccount[account.id] {
+                    newMap[account.id] = existing
+                }
             }
-        } catch {
-            let message = ErrorText.purchasesMessage(for: error.localizedDescription)
+        }
+        purchasesByAccount = newMap
+        if let fetched = latestFetched {
+            lastPurchasesRefresh = fetched
+        }
+        if let firstError {
+            let message = ErrorText.purchasesMessage(for: firstError)
             bannerMessage = message
             bannerIsError = true
             recordError(message)
+        } else if bannerIsError {
+            bannerMessage = nil
+            bannerIsError = false
         }
         rebuildRows()
     }
@@ -424,9 +464,16 @@ final class AppModel {
     }
 
     func rebuildRows() {
-        let built = RowBuilder.build(purchases: purchases, library: library, installed: installedVersions, isSignedIn: isSignedIn)
+        let accounts = signedInAccounts.map { account in
+            AccountPurchases(accountID: account.id, email: account.email,
+                             purchases: purchasesByAccount[account.id] ?? [])
+        }
+        let built = RowBuilder.build(accounts: accounts, library: library, installed: installedVersions, isSignedIn: isSignedIn)
         rows = built
         selectedIDs.formIntersection(Set(built.map(\.id)))
+        if let filter = accountFilter, !signedInAccounts.contains(where: { $0.id == filter }) {
+            accountFilter = nil
+        }
         scheduleIconFetchIfNeeded()
     }
 
@@ -619,13 +666,16 @@ final class AppModel {
         signInError = ErrorText.loginMessage(for: response.message ?? "")
     }
 
-    func signOut() async {
-        guard let engine, let accountID = status?.activeAccount?.id else { return }
+    func signOut(accountID: String) async {
+        guard let engine else { return }
         do {
             try await engine.revoke(accountId: accountID)
             status = try? await engine.status()
-            purchases = []
-            lastPurchasesRefresh = nil
+            purchasesByAccount.removeValue(forKey: accountID)
+            if accountFilter == accountID { accountFilter = nil }
+            if signedInAccounts.isEmpty {
+                lastPurchasesRefresh = nil
+            }
             rebuildRows()
         } catch {
             let message = ErrorText.logoutMessage(for: error.localizedDescription)
@@ -771,15 +821,16 @@ final class AppModel {
 
     private func startQueue(rows selected: [AppRow]) {
         guard !isQueueRunning, let engine, let deviceService, let store, let device, !selected.isEmpty else { return }
-        let accountID = status?.activeAccount?.id ?? ""
+        let activeAccountID = status?.activeAccount?.id ?? ""
         var requests: [InstallRequest] = []
         for row in selected {
+            let accountID = row.accountID ?? activeAccountID
             if row.library == nil && accountID.isEmpty {
                 bannerMessage = Strings.signInRequiredForDownload
                 bannerIsError = true
                 return
             }
-            requests.append(InstallRequest(row: row, accountID: accountID, deviceUDID: device.udid))
+            requests.append(InstallRequest(row: row, accountID: accountID, deviceUDID: device.udid, transport: device.transport))
         }
 
         isQueueRunning = true
@@ -849,6 +900,59 @@ final class AppModel {
         }
         await refreshInstalled()
         rebuildRows()
+    }
+
+    // MARK: - Library refresh (download latest App Store version into library)
+
+    func canRefreshLibrary(_ row: AppRow) -> Bool {
+        guard !isQueueRunning, row.libraryIsOutdated else { return false }
+        let accountID = row.accountID ?? status?.activeAccount?.id ?? ""
+        return !accountID.isEmpty
+    }
+
+    func refreshLibraryIPA(for row: AppRow) async {
+        guard !isQueueRunning, let engine, let deviceService, let store,
+              row.libraryIsOutdated, let accountID = row.accountID ?? status?.activeAccount?.id,
+              !accountID.isEmpty else { return }
+        isQueueRunning = true
+        queueSummary = nil
+        jobPhases = [:]
+        bannerMessage = nil
+        bannerIsError = false
+        queueRowIDs = [row.id]
+        progressTotal = 1
+        progressIndex = 1
+        progressName = row.name
+        progressStage = ""
+        let coordinator = InstallCoordinator(engine: engine, device: deviceService, library: store)
+        queueTask = Task { [weak self] in
+            let modelRef = self
+            let summary = await coordinator.refreshLibrary(.init(row: row, accountID: accountID)) { update in
+                Task { @MainActor in
+                    modelRef?.apply(update)
+                }
+            }
+            await modelRef?.finishLibraryRefresh(summary, row: row)
+        }
+    }
+
+    private func finishLibraryRefresh(_ summary: QueueSummary, row: AppRow) async {
+        isQueueRunning = false
+        queueTask = nil
+        queueRowIDs = []
+        NSApplication.shared.dockTile.badgeLabel = nil
+        if let store {
+            library = (try? await store.load()) ?? library
+        }
+        rebuildRows()
+        if summary.installed > 0 {
+            let version = row.bundleID.flatMap { library[$0]?.version } ?? ""
+            bannerMessage = Strings.libraryRefreshed(row.name, version: version)
+            bannerIsError = false
+        } else if summary.cancelled > 0 {
+            bannerMessage = Strings.libraryRefreshCancelled
+            bannerIsError = false
+        }
     }
 
     func showLog(for row: AppRow) {

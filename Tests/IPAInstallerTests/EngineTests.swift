@@ -146,3 +146,12 @@ final class StaticResponseURLProtocol: URLProtocol {
         #expect(error.message.contains("authenticated"))
     }
 }
+
+
+@Test func deviceTransportPrefersUSBOverNetwork() throws {
+    let usb = try JSONDecoder().decode(DeviceInfo.self, from: Data(#"{"udid":"U1","name":"iPhone","usb":true,"wireless":true}"#.utf8))
+    let wifi = try JSONDecoder().decode(DeviceInfo.self, from: Data(#"{"udid":"U2","name":"iPhone","network":true,"wireless":true}"#.utf8))
+    #expect(usb.transport == .usb)
+    #expect(wifi.transport == .network)
+    #expect(usb.batteryPercent == nil)
+}
