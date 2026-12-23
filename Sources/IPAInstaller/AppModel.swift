@@ -140,6 +140,13 @@ final class AppModel {
         signedInAccounts.count > 1
     }
 
+    /// «iPhone» или «iPad» для выбранного устройства — для текстов состояния строк.
+    var deviceLabel: String {
+        guard let device else { return "iPhone" }
+        let haystack = ((device.productType ?? "") + " " + device.name).lowercased()
+        return haystack.contains("ipad") ? "iPad" : "iPhone"
+    }
+
     var isSignedIn: Bool {
         !signedInAccounts.isEmpty
     }

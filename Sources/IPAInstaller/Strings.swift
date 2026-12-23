@@ -10,9 +10,9 @@ enum Strings {
     static let startingEngine = "Запуск движка…"
     static let engineFailedTitle = "Движок не запустился"
     static let retry = "Повторить"
-    static let noDevice = "iPhone не подключён"
+    static let noDevice = "Устройство не подключено"
     static let chooseDevice = "Выбрать устройство"
-    static let noDeviceHint = "Подключите кабелем, разблокируйте и нажмите «Доверять»"
+    static let noDeviceHint = "Подключите кабелем или по Wi-Fi, разблокируйте и нажмите «Доверять»"
     static let refresh = "Обновить"
     static let signIn = "Войти в Apple ID"
     static let signInShort = "Войти"
@@ -36,7 +36,7 @@ enum Strings {
     static let filterAllAccounts = "Все аккаунты"
     static let addAccount = "Добавить Apple ID…"
     static let filterAnyState = "Любое состояние"
-    static let filterNotInstalled = "Не установлено на iPhone"
+    static func filterNotInstalled(device: String) -> String { "Не установлено на \(device)" }
     static let filterUpdateAvailable = "Есть обновление"
     static let filterInLibrary = "В библиотеке"
     static let filterNotDownloaded = "Не скачано"
@@ -57,8 +57,8 @@ enum Strings {
     static let copied = "Скопировано"
     static let signInBanner = "Войдите в Apple ID, чтобы увидеть все покупки и скачивать приложения."
     static let refreshingPurchases = "Обновляю список покупок…"
-    static let onboardingTitle = "Приложения для iPhone"
-    static let onboardingSubtitle = "Войдите в Apple ID — приложение покажет ваши покупки (включая удалённые из App Store), скачает нужные IPA и установит их на подключённый iPhone."
+    static let onboardingTitle = "Приложения для iPhone и iPad"
+    static let onboardingSubtitle = "Войдите в Apple ID — приложение покажет ваши покупки (включая удалённые из App Store), скачает нужные IPA и установит их на подключённое устройство."
     static let emptyLibrary = "В библиотеке пока нет приложений. Войдите в Apple ID — появятся ваши покупки."
     static let emptyPurchases = "Покупок пока нет. Нажмите «Обновить список покупок» в меню аккаунта."
     static let nothingFound = "Ничего не найдено."
@@ -91,7 +91,7 @@ enum Strings {
     }
     static func refreshLibraryAction(_ latest: String) -> String { "Скачать свежую версию (\(latest))" }
     static func deleteConfirmMessage(_ name: String) -> String {
-        "Файл «\(name)» и его SINF/metadata/иконка будут удалены из библиотеки. Приложения на iPhone это не затронет."
+        "Файл «\(name)» и его SINF/metadata/иконка будут удалены из библиотеки. Приложения на устройстве это не затронет."
     }
     static func importedDropped(_ count: Int) -> String { "Добавлено в библиотеку: \(count)." }
     static func importedDroppedPartial(_ imported: Int, failed: Int) -> String {
@@ -109,9 +109,9 @@ enum Strings {
     static func importFailed(_ failed: Int) -> String {
         "Не удалось импортировать \(failed) приложений из iMazing. Подробности — в диагностике."
     }
-    static func rowInstalled(_ version: String) -> String { "На iPhone \(version)" }
-    static func rowUpdate(installed: String, target: String) -> String { "На iPhone \(installed) → \(target)" }
-    static func rowNewer(_ version: String) -> String { "На iPhone новее (\(version))" }
+    static func rowInstalled(_ version: String, device: String = "iPhone") -> String { "На \(device) \(version)" }
+    static func rowUpdate(installed: String, target: String, device: String = "iPhone") -> String { "На \(device) \(installed) → \(target)" }
+    static func rowNewer(_ version: String, device: String = "iPhone") -> String { "На \(device) новее (\(version))" }
     static func skipped(_ reason: String) -> String { "Пропущено: \(reason)" }
 
     static func summary(_ summary: QueueSummary) -> String {

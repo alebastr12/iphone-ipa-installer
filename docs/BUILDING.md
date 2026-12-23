@@ -35,7 +35,10 @@ NOTARY_PROFILE="ipa-notary" \
    `tools/` внутри `Contents/Helpers`.
 2. Подписывает `Developer ID Application` с hardened runtime (`--options runtime
    --timestamp`) все dylib, helper'ы и сам `.app`. Если задан `TEAM_ID`, предварительно
-   проверяет, что `SIGN_IDENTITY` ему соответствует.
+   проверяет, что `SIGN_IDENTITY` ему соответствует. `ipatool` подписывается с
+   entitlements из `Resources/ipatool.entitlements` (`disable-library-validation`,
+   `allow-jit`, `allow-unsigned-executable-memory`): движок подгружает ad-hoc
+   подписанную `libunicorn` из `~/Library/Caches/ipatool` и использует JIT-память.
 3. Отправляет zip на нотаризацию (`xcrun notarytool submit --wait`), пришивает ticket
    (`xcrun stapler staple`), пересоздаёт zip и проверяет подпись
    (`codesign --verify --deep --strict`).

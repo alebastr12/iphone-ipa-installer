@@ -7,6 +7,7 @@ struct ContentView: View {
     @Bindable var model: AppModel
     @FocusState private var searchFocused: Bool
     @State private var isDropTargeted = false
+    @State private var isDevicePickerPresented = false
 
     var body: some View {
         Group {
@@ -131,26 +132,8 @@ struct ContentView: View {
     private var deviceView: some View {
         HStack(spacing: 8) {
             if let device = model.device {
-                Menu {
-                    ForEach(model.devices) { candidate in
-                        Button {
-                            Task { await model.selectDevice(candidate) }
-                        } label: {
-                            if candidate.udid == device.udid {
-                                Label(deviceMenuTitle(candidate), systemImage: "checkmark")
-                            } else {
-                                Text(deviceMenuTitle(candidate))
-                            }
-                        }
-                    }
-                    Divider()
-                    Button(Strings.refresh) {
-                        Task {
-                            await model.refreshDevices()
-                            await model.refreshInstalled()
-                        }
-                    }
-                    .disabled(model.isQueueRunning)
+                Button {
+                    isDevicePickerPresented.toggle()
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: deviceSymbol(device)).foregroundStyle(.secondary)
@@ -162,12 +145,14 @@ struct ContentView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
                     .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .buttonStyle(.plain)
                 .disabled(model.isQueueRunning)
                 .help(Strings.chooseDevice)
+                .popover(isPresented: $isDevicePickerPresented, arrowEdge: .bottom) {
+                    devicePicker(current: device)
+                }
             } else {
                 Image(systemName: "iphone.slash").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
@@ -187,6 +172,48 @@ struct ContentView: View {
                 .disabled(model.isQueueRunning)
             }
         }
+    }
+
+    private func devicePicker(current: DeviceInfo) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(model.devices) { candidate in
+                Button {
+                    isDevicePickerPresented = false
+                    Task { await model.selectDevice(candidate) }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "checkmark")
+                            .font(.caption.weight(.semibold))
+                            .opacity(candidate.udid == current.udid ? 1 : 0)
+                            .frame(width: 14)
+                        Text(deviceMenuTitle(candidate))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Divider()
+                .padding(.vertical, 4)
+            Button {
+                isDevicePickerPresented = false
+                Task {
+                    await model.refreshDevices()
+                    await model.refreshInstalled()
+                }
+            } label: {
+                Label(Strings.refresh, systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(6)
+        .frame(minWidth: 240)
     }
 
     private func deviceSymbol(_ device: DeviceInfo) -> String {
@@ -484,7 +511,7 @@ struct ContentView: View {
     private func stateFilterLabel(_ filter: StateFilter) -> String {
         switch filter {
         case .any: return Strings.filterAnyState
-        case .notInstalled: return Strings.filterNotInstalled
+        case .notInstalled: return Strings.filterNotInstalled(device: model.deviceLabel)
         case .updateAvailable: return Strings.filterUpdateAvailable
         case .inLibrary: return Strings.filterInLibrary
         case .notDownloaded: return Strings.filterNotDownloaded
