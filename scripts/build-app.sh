@@ -10,6 +10,13 @@ if [[ ! -x "$HELPERS/ipatool" || ! -x "$HELPERS/tools/ideviceinstaller" ]]; then
   "$ROOT/scripts/fetch-helpers.sh"
 fi
 
+if [[ -n "${SIGN_IDENTITY:-}" && -n "${TEAM_ID:-}" ]]; then
+  if ! security find-identity -v -p codesigning | grep -F "$SIGN_IDENTITY" | grep -q "($TEAM_ID)"; then
+    echo "SIGN_IDENTITY не соответствует TEAM_ID ($TEAM_ID): сертификат не найден в связке ключей" >&2
+    exit 1
+  fi
+fi
+
 swift build -c release --product IPAInstaller
 BIN_DIR="$(swift build -c release --product IPAInstaller --show-bin-path)"
 

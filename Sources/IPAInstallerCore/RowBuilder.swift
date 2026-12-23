@@ -102,13 +102,16 @@ public enum RowBuilder {
     /// Apple Account (огромные item-id вида 82084114057631 и имя «… Add Funds to Apple
     /// Account»). Такие записи не являются приложениями и в списке не показываются.
     private static func isApplicationPurchase(_ purchase: PurchaseItem) -> Bool {
-        if purchase.appId <= 0 || purchase.appId >= 10_000_000_000 {
+        // У записей пополнения баланса item-id порядка 8e13, у приложений — до ~1e10.
+        if purchase.appId <= 0 || purchase.appId >= 1_000_000_000_000 {
             return false
         }
         let name = purchase.name.lowercased()
         if name.contains("add funds to apple account")
             || name.contains("пополнить счет apple account")
-            || name.contains("пополнение счета apple account") {
+            || name.contains("пополнить счёт apple account")
+            || name.contains("пополнение счета apple account")
+            || name.contains("пополнение счёта apple account") {
             return false
         }
         return true

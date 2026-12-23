@@ -5,6 +5,7 @@ public final class EngineServer: @unchecked Sendable {
     private let helpersDirectory: URL
     private let lock = NSLock()
     private var process: Process?
+    private var outputHandle: FileHandle?
     private var outputBuffer = Data()
     private var baseURL: URL?
 
@@ -74,8 +75,20 @@ public final class EngineServer: @unchecked Sendable {
 
     public static func terminateStaleEngines(helpersDirectory: URL) {
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        for pid in staleEnginePIDs(helpersDirectory: helpersDirectory) where pid != ownPID {
+        let pids = staleEnginePIDs(helpersDirectory: helpersDirectory).filter { $0 != ownPID }
+        guard !pids.isEmpty else { return }
+        for pid in pids {
             kill(pid, SIGTERM)
+        }
+        // Ждём завершения, чтобы новый движок не стартовал поверх старого,
+        // который ещё держит state/cookie-файлы и Keychain.
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline {
+            if pids.allSatisfy({ kill($0, 0) != 0 }) { return }
+            usleep(50_000)
+        }
+        for pid in pids where kill(pid, 0) == 0 {
+            kill(pid, SIGKILL)
         }
     }
 
@@ -99,6 +112,7 @@ public final class EngineServer: @unchecked Sendable {
         lock.withLock {
             outputBuffer = Data()
             process = proc
+            outputHandle = pipe.fileHandleForReading
             baseURL = nil
         }
 
@@ -111,7 +125,10 @@ public final class EngineServer: @unchecked Sendable {
         do {
             try proc.run()
         } catch {
-            lock.withLock { process = nil }
+            lock.withLock {
+                process = nil
+                outputHandle = nil
+            }
             throw EngineError(message: "Не удалось запустить движок: \(error.localizedDescription)")
         }
 
@@ -141,12 +158,16 @@ public final class EngineServer: @unchecked Sendable {
     public func stop() {
         lock.lock()
         let proc = process
+        let handle = outputHandle
         process = nil
+        outputHandle = nil
         baseURL = nil
         lock.unlock()
-        guard let proc else { return }
-        if proc.isRunning {
-            proc.terminate()
+        handle?.readabilityHandler = nil
+        guard let proc, proc.isRunning else { return }
+        proc.terminate()
+        // Ожидание завершения и SIGKILL — в фоне, чтобы не блокировать main thread.
+        DispatchQueue.global(qos: .utility).async {
             var waited = 0
             while proc.isRunning && waited < 40 {
                 usleep(50_000)

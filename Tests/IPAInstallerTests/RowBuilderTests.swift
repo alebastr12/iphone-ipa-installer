@@ -69,6 +69,15 @@ private func lib(_ bid: String, name: String? = nil, appID: Int64?, version: Str
     let topUp = PurchaseItem(appId: 82084114057631, bundleId: "", name: "1 000 RUB Add Funds to Apple Account", version: nil, purchaseDate: "2022-03-06 00:00:00", platforms: ["iphone"], hiddenFromStorefront: true)
     let topUpKzt = PurchaseItem(appId: 82094195138384, bundleId: "", name: "₸5 000,00 Add Funds to Apple Account", version: nil, purchaseDate: "2026-11-12 00:00:00", platforms: ["iphone"], hiddenFromStorefront: true)
     let app = PurchaseItem(appId: 1269004107, bundleId: "", name: "1HD Music Television", version: nil, purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: true)
-    let rows = RowBuilder.build(purchases: [topUp, topUpKzt, app], library: [:], installed: [:], isSignedIn: true)
-    #expect(rows.map(\.id) == ["app:1269004107"])
+    let futureApp = PurchaseItem(appId: 12_345_678_901, bundleId: "", name: "Future App", version: nil, purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: true)
+    let rows = RowBuilder.build(purchases: [topUp, topUpKzt, app, futureApp], library: [:], installed: [:], isSignedIn: true)
+    #expect(rows.map(\.id) == ["app:1269004107", "app:12345678901"])
+}
+
+
+@Test func missingOrEmptyPlatformsAreTreatedAsIPhoneCompatible() {
+    let nilPlatforms = PurchaseItem(appId: 1, bundleId: "com.a.app", name: "A", version: "1.0", purchaseDate: nil, platforms: nil, hiddenFromStorefront: nil)
+    let emptyPlatforms = PurchaseItem(appId: 2, bundleId: "com.b.app", name: "B", version: "1.0", purchaseDate: nil, platforms: [], hiddenFromStorefront: nil)
+    let rows = RowBuilder.build(purchases: [nilPlatforms, emptyPlatforms], library: [:], installed: [:], isSignedIn: true)
+    #expect(rows.map(\.id).sorted() == ["app:1", "app:2"])
 }

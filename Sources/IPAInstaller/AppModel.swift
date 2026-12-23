@@ -78,6 +78,7 @@ final class AppModel {
     @ObservationIgnored private var iconsTask: Task<Void, Never>?
     @ObservationIgnored private var iconAttempted = Set<String>()
     @ObservationIgnored private var didStart = false
+    @ObservationIgnored private var terminationObserverRegistered = false
 
     init() {
         helpersDirectory = AppModel.resolveHelpersDirectory()
@@ -155,6 +156,7 @@ final class AppModel {
 
         let store = LibraryStore(root: appSupportDirectory)
         self.store = store
+        await store.cleanDownloads()
         deviceService = DeviceService(runner: ProcessRunner(), toolsDirectory: helpersDirectory.appendingPathComponent("tools", isDirectory: true))
 
         do {
@@ -186,6 +188,8 @@ final class AppModel {
     }
 
     private func registerTerminationObserver() {
+        guard !terminationObserverRegistered else { return }
+        terminationObserverRegistered = true
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.shutdown()
@@ -503,7 +507,18 @@ final class AppModel {
         queueTask?.cancel()
     }
 
-    private func apply(_ update: JobUpdate) {
+    func apply(_ update: JobUpdate) {
+        // Поздние колбэки отменённой/завершённой задачи не должны перетирать итоговый
+        // статус строки и события уже завершившейся очереди.
+        guard isQueueRunning else { return }
+        if let existing = jobPhases[update.rowID] {
+            switch existing {
+            case .cancelled, .done, .failed:
+                return
+            default:
+                break
+            }
+        }
         jobPhases[update.rowID] = update.phase
         if let position = queueRowIDs.firstIndex(of: update.rowID) {
             progressIndex = position + 1

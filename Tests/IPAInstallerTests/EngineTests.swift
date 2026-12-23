@@ -53,7 +53,7 @@ import Testing
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("engine-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let fake = dir.appendingPathComponent("ipatool")
-    try "#!/bin/sh\nsleep 30\n".write(to: fake, atomically: true, encoding: .utf8)
+    try "#!/bin/sh\ntrap 'kill $child 2>/dev/null; exit 0' TERM INT\nsleep 30 &\nchild=$!\nwait $child\n".write(to: fake, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
     let proc = Process()
     proc.executableURL = fake
@@ -85,4 +85,35 @@ final class HangingURLProtocol: URLProtocol {
     try await Task.sleep(for: .milliseconds(100))
     task.cancel()
     await #expect(throws: CancellationError.self) { try await task.value }
+}
+
+
+@Test func terminateStaleEnginesWaitsForStubbornProcess() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("engine-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let fake = dir.appendingPathComponent("ipatool")
+    let ready = dir.appendingPathComponent("ready")
+    try "#!/bin/sh\ntrap '' TERM\ntouch \"$READY_FILE\"\nwhile true; do sleep 1; done\n".write(to: fake, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake.path)
+    let proc = Process()
+    proc.executableURL = fake
+    proc.arguments = EngineServer.launchArguments(port: 1)
+    proc.environment = ["READY_FILE": ready.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+    try proc.run()
+    defer { if proc.isRunning { kill(proc.processIdentifier, SIGKILL) } }
+    for _ in 0..<40 where !FileManager.default.fileExists(atPath: ready.path) {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(FileManager.default.fileExists(atPath: ready.path))
+    let start = ContinuousClock.now
+    EngineServer.terminateStaleEngines(helpersDirectory: dir)
+    let elapsed = ContinuousClock.now - start
+    if elapsed < .seconds(1.5) {
+        Issue.record("terminateStaleEngines did not wait for process exit")
+        kill(proc.processIdentifier, SIGKILL)
+        proc.waitUntilExit()
+        return
+    }
+    proc.waitUntilExit()
+    #expect(proc.terminationReason == .uncaughtSignal)
 }

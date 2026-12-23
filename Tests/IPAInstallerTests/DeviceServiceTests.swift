@@ -111,3 +111,18 @@ actor StubRunner: ProcessRunning {
     #expect(ErrorText.installMessage(for: "ApplicationVerificationFailed: sinf not found").contains("Apple ID"))
     #expect(ErrorText.installMessage(for: "ERROR: Could not find device (not found)").contains("не найден"))
 }
+
+@Test func installedAppsThrowsOnInvalidJson() async throws {
+    let runner = StubRunner(results: [.init(exitCode: 0, stdout: "not json", stderr: "")])
+    let svc = DeviceService(runner: runner, toolsDirectory: URL(fileURLWithPath: "/tools"))
+    await #expect(throws: DeviceListError.self) { _ = try await svc.installedApps(udid: "U1") }
+}
+
+@Test func installLogIsCappedByBytesForCyrillicLines() async throws {
+    let bigLine = String(repeating: "я", count: 40_000)
+    let runner = StubRunner(results: [.init(exitCode: 0, stdout: bigLine, stderr: "")])
+    let svc = DeviceService(runner: runner, toolsDirectory: URL(fileURLWithPath: "/tools"))
+    let log = try await svc.install(udid: "U1", ipaURL: URL(fileURLWithPath: "/x.ipa"), sinfURLs: [], metadataURL: nil, onLine: nil)
+    #expect(!log.isEmpty)
+    #expect(log.utf8.count <= 65_536)
+}
