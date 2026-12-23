@@ -155,3 +155,11 @@ final class StaticResponseURLProtocol: URLProtocol {
     #expect(wifi.transport == .network)
     #expect(usb.batteryPercent == nil)
 }
+
+@Test func readinessProbeUsesStaticRootNotStatus() {
+    let base = URL(string: "http://127.0.0.1:12345")!
+    let probe = EngineServer.readinessProbeURL(baseURL: base)
+    #expect(probe.path == "/")
+    #expect(!probe.absoluteString.contains("api/status"))
+    #expect(probe.absoluteString == "http://127.0.0.1:12345/")
+}

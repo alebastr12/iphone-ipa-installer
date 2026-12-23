@@ -92,6 +92,15 @@ public final class EngineServer: @unchecked Sendable {
         }
     }
 
+    /// URL для проверки готовности движка: статическая страница `/`, которая не
+    /// обращается к Keychain и Apple ID (в отличие от `/api/status`).
+    public static func readinessProbeURL(baseURL: URL) -> URL {
+        var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
+        components?.path = "/"
+        components?.query = nil
+        return components?.url ?? baseURL
+    }
+
     public func start() async throws -> URL {
         let engineURL = helpersDirectory.appendingPathComponent("ipatool")
         guard FileManager.default.isExecutableFile(atPath: engineURL.path) else {
@@ -100,6 +109,22 @@ public final class EngineServer: @unchecked Sendable {
         // Если прошлый экземпляр приложения был убит без нормального завершения,
         // его движок мог остаться работать и делить состояние/Keychain.
         Self.terminateStaleEngines(helpersDirectory: helpersDirectory)
+        var lastError: Error?
+        for attempt in 1...2 {
+            do {
+                return try await startOnce(engineURL: engineURL)
+            } catch {
+                lastError = error
+                stop()
+                if attempt < 2 {
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+            }
+        }
+        throw lastError ?? EngineError(message: "Движок не запустился")
+    }
+
+    private func startOnce(engineURL: URL) async throws -> URL {
         let port = try Self.freePort()
         let proc = Process()
         proc.executableURL = engineURL
@@ -137,7 +162,7 @@ public final class EngineServer: @unchecked Sendable {
             throw EngineError(message: "Некорректный адрес движка")
         }
 
-        let deadline = ContinuousClock.now + .seconds(10)
+        let deadline = ContinuousClock.now + .seconds(20)
         while ContinuousClock.now < deadline {
             if !proc.isRunning {
                 let tail = capturedTail()
@@ -152,7 +177,7 @@ public final class EngineServer: @unchecked Sendable {
         }
         let tail = capturedTail()
         stop()
-        throw EngineError(message: "Движок не запустился за 10 секунд: \(tail)")
+        throw EngineError(message: "Движок не запустился за 20 секунд: \(tail)")
     }
 
     public func stop() {
@@ -180,7 +205,7 @@ public final class EngineServer: @unchecked Sendable {
     }
 
     private func probe(baseURL: URL) async -> Bool {
-        var request = URLRequest(url: baseURL.appendingPathComponent("api/status"))
+        var request = URLRequest(url: Self.readinessProbeURL(baseURL: baseURL))
         request.httpMethod = "GET"
         request.timeoutInterval = 1
         do {

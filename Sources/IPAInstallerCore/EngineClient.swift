@@ -28,7 +28,7 @@ public struct EngineClient: EngineClientProtocol {
     }
 
     public func status() async throws -> EngineStatus {
-        let request = try makeRequest(path: "api/status", method: "GET", timeout: 15)
+        let request = try makeRequest(path: "api/status", method: "GET", timeout: 30)
         let (data, http) = try await send(request)
         try ensureOK(data: data, http: http)
         return try decode(EngineStatus.self, from: data)
