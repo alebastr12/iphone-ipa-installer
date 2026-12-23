@@ -44,6 +44,8 @@ extension EngineStatus {
 @MainActor
 @Observable
 final class AppModel {
+    static let selectedDeviceDefaultsKey = "selectedDeviceUDID"
+
     enum EngineState: Equatable {
         case starting
         case ready
@@ -356,13 +358,19 @@ final class AppModel {
         }
         self.devices = devices
         let previousUDID = device?.udid
+        let savedUDID = UserDefaults.standard.string(forKey: Self.selectedDeviceDefaultsKey)
         let chosen: DeviceInfo?
         if let previousUDID, let same = devices.first(where: { $0.udid == previousUDID }) {
             chosen = same
+        } else if let savedUDID, let saved = devices.first(where: { $0.udid == savedUDID }) {
+            chosen = saved
         } else {
             chosen = devices.first(where: { $0.usb == true }) ?? devices.first
         }
         device = chosen
+        if let chosen {
+            UserDefaults.standard.set(chosen.udid, forKey: Self.selectedDeviceDefaultsKey)
+        }
         if chosen?.udid != previousUDID {
             await refreshInstalled()
             rebuildRows()
@@ -372,6 +380,7 @@ final class AppModel {
     func selectDevice(_ info: DeviceInfo) async {
         guard !isQueueRunning, device?.udid != info.udid else { return }
         device = info
+        UserDefaults.standard.set(info.udid, forKey: Self.selectedDeviceDefaultsKey)
         await refreshInstalled()
         rebuildRows()
     }

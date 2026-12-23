@@ -61,8 +61,9 @@
 - **Проверка обновлений и самообновление**: приложение проверяет GitHub Releases при
   запуске и по команде меню «Проверить обновления…», скачивает сборку, сверяет SHA-256 и
   подпись Developer ID (Team ID), заменяет `.app` и перезапускается.
-- **Несколько iPhone**: если к Mac подключено больше одного устройства, в шапке
-  появляется выбор устройства; попутно показываются состояние и заряд подключённого iPhone.
+- **Выбор устройства**: в шапке — всегда видимый селектор устройства (iPhone/iPad, iOS,
+  USB/Wi-Fi, заряд). Выбор запоминается между запусками; список приложений и установка идут
+  на выбранное устройство.
 
 ## Как это работает
 
@@ -103,13 +104,13 @@
 ### Готовая сборка
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.4.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.4.1-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.4.0-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.4.1-arm64.zip`.
 
 ### Сборка из исходников
 
@@ -206,7 +207,7 @@ Sources/IPAInstallerCore/   модели, ProcessRunner, чтение IPA, би�
                             InstallCoordinator, иконки, диагностика
 Sources/IPAInstaller/       SwiftUI-приложение (AppModel, Strings, Views)
 Tests/IPAInstallerTests/    74 юнит-теста ядра (Swift Testing)
-Tests/IPAInstallerAppTests/ 9 тестов AppModel
+Tests/IPAInstallerAppTests/ 10 тестов AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
 docs/BUILDING.md            сборка и выпуск релиза (Developer ID, нотаризация)
@@ -214,7 +215,7 @@ docs/superpowers/           дизайн-документ и план реали
 ```
 
 ```bash
-swift test          # 83 теста
+swift test          # 84 теста
 swift build         # сборка без .app-бандла
 ./scripts/build-app.sh
 ```
