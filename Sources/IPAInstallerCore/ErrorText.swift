@@ -25,6 +25,14 @@ public enum ErrorText {
         return "Не удалось скачать «\(appName)»: \(trimmed.isEmpty ? "неизвестная ошибка" : trimmed)"
     }
 
+    public static func isConnectionFailure(_ raw: String) -> Bool {
+        let text = raw.lowercased()
+        return text.contains("could not connect") || text.contains("cannot connect") || text.contains("lockdownd")
+            || text.contains("usbmuxd") || text.contains("mux error") || text.contains("not connected") || text.contains("disconnect")
+            || text.contains("connection reset") || text.contains("connection refused") || text.contains("broken pipe")
+            || text.contains("could not communicate")
+    }
+
     public static func installMessage(for raw: String, network: Bool = false) -> String {
         let text = raw.lowercased()
         // Проверку подписи проверяем раньше общего "not found": сообщения вида
@@ -32,28 +40,25 @@ public enum ErrorText {
         // «устройство не найдено».
         if text.contains("verification") || text.contains("verify") || text.contains("sinf")
             || text.contains("applicationverificationfailed") || text.contains("0xe8008015") || text.contains("signature") {
-            return "Не удалось установить: возможно, iPhone вошёл в другой Apple ID или IPA повреждён. Проверьте, что на iPhone выполнен вход под тем же Apple ID, и повторите."
+            return "Не удалось установить: возможно, устройство вошло в другой Apple ID или IPA повреждён. Проверьте, что на устройстве выполнен вход под тем же Apple ID, и повторите."
         }
         if text.contains("locked") || text.contains("passcode") || text.contains("password required") {
-            return "iPhone заблокирован — разблокируйте его и повторите установку."
+            return "Устройство заблокировано — разблокируйте его и повторите установку."
         }
-        if text.contains("could not connect") || text.contains("cannot connect") || text.contains("lockdownd")
-            || text.contains("usbmuxd") || text.contains("mux error") || text.contains("not connected") || text.contains("disconnect")
-            || text.contains("connection reset") || text.contains("connection refused") || text.contains("broken pipe")
-            || text.contains("could not communicate") {
+        if isConnectionFailure(raw) {
             if network {
-                return "Не удалось подключиться к iPhone по Wi-Fi. Проверьте, что iPhone в той же сети Wi-Fi и включена синхронизация по Wi-Fi (Finder → iPhone → «Показывать в Wi-Fi»), либо подключите кабель."
+                return "Не удалось подключиться к устройству по Wi-Fi. Проверьте, что устройство в той же сети Wi-Fi и включена синхронизация по Wi-Fi (Finder → устройство → «Показывать в Wi-Fi»), либо подключите кабель."
             }
-            return "iPhone отключён или связь с ним потеряна. Подключите кабель, разблокируйте устройство и повторите."
+            return "Устройство отключено или связь с ним потеряна. Подключите кабель, разблокируйте устройство и повторите."
         }
         if text.contains("no device") || text.contains("not found") || text.contains("device not found") {
-            return "iPhone не найден. Подключите кабель, разблокируйте устройство и нажмите «Доверять»."
+            return "Устройство не найдено. Подключите кабель, разблокируйте устройство и нажмите «Доверять»."
         }
         if text.contains("space") || text.contains("storage") {
-            return "На iPhone недостаточно свободного места."
+            return "На устройстве недостаточно свободного места."
         }
         if text.contains("trust") || text.contains("pair") || text.contains("denied") {
-            return "iPhone не доверяет этому Mac: разблокируйте его и нажмите «Доверять»."
+            return "Устройство не доверяет этому Mac: разблокируйте его и нажмите «Доверять»."
         }
         return "Не удалось установить приложение. Подробности — в логе."
     }
@@ -64,12 +69,12 @@ public enum ErrorText {
             return "Не удалось получить список приложений по Wi-Fi. Проверьте синхронизацию по Wi-Fi или подключите кабель."
         }
         if text.contains("no device") || text.contains("not found") {
-            return "iPhone не найден. Подключите кабель, разблокируйте устройство и нажмите «Доверять»."
+            return "Устройство не найдено. Подключите кабель, разблокируйте устройство и нажмите «Доверять»."
         }
         if text.contains("locked") || text.contains("passcode") {
-            return "iPhone заблокирован — разблокируйте его и повторите."
+            return "Устройство заблокировано — разблокируйте его и повторите."
         }
-        return "Не удалось получить список приложений на iPhone."
+        return "Не удалось получить список приложений на устройстве."
     }
 
     public static func logoutMessage(for raw: String) -> String {

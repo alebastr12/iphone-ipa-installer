@@ -139,3 +139,70 @@ import Foundation
     #expect(model.deviceLabel == "iPhone")
     #expect(Strings.rowNewer("3.0", device: model.deviceLabel) == "На iPhone новее (3.0)")
 }
+
+private func makeStatus(activeID: String, accountIDs: [String]) throws -> EngineStatus {
+    let accounts = accountIDs.map { id in
+        "{\"id\":\"\(id)\",\"email\":\"\(id)@example.com\",\"authenticated\":true,\"active\":\(id == activeID)}"
+    }.joined(separator: ",")
+    let json = "{\"authenticated\":true,\"activeAccountId\":\"\(activeID)\",\"version\":\"test\",\"accounts\":[\(accounts)]}"
+    return try JSONDecoder().decode(EngineStatus.self, from: Data(json.utf8))
+}
+
+@MainActor
+@Test func accountFilterPersistsAndRestoresForMultipleAccounts() throws {
+    let key = AppModel.accountFilterDefaultsKey
+    UserDefaults.standard.removeObject(forKey: key)
+    let model = AppModel()
+    model.status = try makeStatus(activeID: "a", accountIDs: ["a", "b"])
+    model.setAccountFilter("b")
+    #expect(model.accountFilter == "b")
+    #expect(UserDefaults.standard.string(forKey: key) == "b")
+
+    let restored = AppModel()
+    restored.status = model.status
+    restored.rebuildRows()
+    #expect(restored.accountFilter == "b")
+
+    restored.setAccountFilter(nil)
+    #expect(restored.accountFilter == nil)
+    #expect(UserDefaults.standard.string(forKey: key) == nil)
+    restored.rebuildRows()
+    #expect(restored.accountFilter == nil)
+    UserDefaults.standard.removeObject(forKey: key)
+}
+
+@MainActor
+@Test func accountFilterClearedWhenOnlyOneAccountRemains() throws {
+    let key = AppModel.accountFilterDefaultsKey
+    UserDefaults.standard.set("b", forKey: key)
+    let model = AppModel()
+    model.accountFilter = "b"
+    model.status = try makeStatus(activeID: "a", accountIDs: ["a"])
+    model.rebuildRows()
+    #expect(model.accountFilter == nil)
+    #expect(UserDefaults.standard.string(forKey: key) == nil)
+}
+
+@MainActor
+@Test func failedRowsCanBeRetriedFromSummary() throws {
+    let model = AppModel()
+    model.device = DeviceInfo(udid: "U1", name: "iPhone", usb: true)
+    func purchase(_ id: Int) throws -> PurchaseItem {
+        try JSONDecoder().decode(PurchaseItem.self, from: Data(#"{"appId":\#(id),"bundleId":"com.a\#(id)","name":"A\#(id)","version":"1","platforms":["iphone"]}"#.utf8))
+    }
+    model.rows = RowBuilder.build(purchases: [try purchase(1), try purchase(2), try purchase(3)],
+                                  library: [:], installed: [:], isSignedIn: true)
+    model.jobPhases = [
+        "app:1": .failed(message: "x", log: "l"),
+        "app:2": .done,
+        "app:3": .failed(message: "y", log: ""),
+    ]
+    #expect(Set(model.failedRowIDs) == Set(["app:1", "app:3"]))
+    #expect(model.canRetryFailed)
+    #expect(Strings.retryFailed(2) == "Повторить неудачные (2)")
+    model.isQueueRunning = true
+    #expect(!model.canRetryFailed)
+    model.isQueueRunning = false
+    model.device = nil
+    #expect(!model.canRetryFailed)
+}

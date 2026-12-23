@@ -82,6 +82,7 @@ enum Strings {
     static let purchasedAt = "Покупка: "
 
     static func installSelected(_ count: Int) -> String { "Установить выбранные (\(count))" }
+    static func retryFailed(_ count: Int) -> String { "Повторить неудачные (\(count))" }
     static let libraryRefreshCancelled = "Обновление библиотеки отменено."
     static func libraryRefreshed(_ name: String, version: String) -> String {
         version.isEmpty ? "«\(name)» обновлён в библиотеке." : "«\(name)» обновлён в библиотеке до версии \(version)."

@@ -29,13 +29,16 @@ public actor InstallCoordinator {
     private let device: any DeviceServiceProtocol
     private let library: LibraryStore
     private let pollInterval: Duration
+    private let networkRetryDelay: Duration
 
     public init(engine: any EngineClientProtocol, device: any DeviceServiceProtocol,
-                library: LibraryStore, pollInterval: Duration = .milliseconds(500)) {
+                library: LibraryStore, pollInterval: Duration = .milliseconds(500),
+                networkRetryDelay: Duration = .seconds(2)) {
         self.engine = engine
         self.device = device
         self.library = library
         self.pollInterval = pollInterval
+        self.networkRetryDelay = networkRetryDelay
     }
 
     public func run(requests: [InstallRequest], onUpdate: @escaping @Sendable (JobUpdate) -> Void) async -> QueueSummary {
@@ -111,15 +114,9 @@ public actor InstallCoordinator {
                 let metadataURL = library.externalMetadataURL(for: entry)
 
                 onUpdate(JobUpdate(rowID: row.id, phase: .installing(progress: 0, stage: nil)))
-                let progressBox = ProgressBox()
-                _ = try await device.install(
-                    udid: request.deviceUDID, ipaURL: ipaURL, sinfURLs: sinfURLs,
-                    metadataURL: metadataURL, transport: request.transport,
-                    onLine: { line in
-                        if let update = progressBox.consume(line) {
-                            onUpdate(JobUpdate(rowID: row.id, phase: .installing(progress: update.progress, stage: update.stage)))
-                        }
-                    })
+                try await installWithNetworkRetry(
+                    device: device, request: request, ipaURL: ipaURL,
+                    sinfURLs: sinfURLs, metadataURL: metadataURL, onUpdate: onUpdate)
                 onUpdate(JobUpdate(rowID: row.id, phase: .done))
                 summary.installed += 1
             } catch is CancellationError {
@@ -154,6 +151,38 @@ public actor InstallCoordinator {
         }
 
         return summary
+    }
+
+    /// При установке по Wi-Fi одна повторная попытка, если соединение оборвалось
+    /// (Mux/lockdownd): помогает при кратковременном засыпании/переподключении устройства.
+    private func installWithNetworkRetry(
+        device: any DeviceServiceProtocol, request: InstallRequest, ipaURL: URL,
+        sinfURLs: [URL], metadataURL: URL?,
+        onUpdate: @escaping @Sendable (JobUpdate) -> Void
+    ) async throws {
+        let rowID = request.row.id
+        var attempt = 0
+        while true {
+            attempt += 1
+            let progressBox = ProgressBox()
+            do {
+                _ = try await device.install(
+                    udid: request.deviceUDID, ipaURL: ipaURL, sinfURLs: sinfURLs,
+                    metadataURL: metadataURL, transport: request.transport,
+                    onLine: { line in
+                        if let update = progressBox.consume(line) {
+                            onUpdate(JobUpdate(rowID: rowID, phase: .installing(progress: update.progress, stage: update.stage)))
+                        }
+                    })
+                return
+            } catch let error as DeviceInstallError {
+                let raw = error.log.isEmpty ? error.message : error.log
+                let canRetry = request.transport == .network && attempt == 1 && ErrorText.isConnectionFailure(raw)
+                guard canRetry else { throw error }
+                onUpdate(JobUpdate(rowID: rowID, phase: .installing(progress: 0, stage: "повтор после обрыва связи")))
+                try await Task.sleep(for: networkRetryDelay)
+            }
+        }
     }
 
     /// Скачивает последнюю версию приложения из App Store и заменяет ею IPA в библиотеке
