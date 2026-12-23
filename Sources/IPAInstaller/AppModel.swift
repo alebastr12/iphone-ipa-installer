@@ -538,12 +538,14 @@ final class AppModel {
             var request = URLRequest(url: UpdateService.latestReleaseURL())
             request.timeoutInterval = 15
             request.setValue("IPAInstaller/\(Strings.appVersion)", forHTTPHeaderField: "User-Agent")
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
                 throw UpdateError.invalidResponse
             }
-            let release = try UpdateService.parseLatestRelease(data: data)
+            guard http.statusCode == 200, let finalURL = http.url else {
+                throw UpdateError.httpStatus(http.statusCode)
+            }
+            let release = try UpdateService.parseLatestRelease(finalURL: finalURL)
             if UpdateService.isNewer(release.version, than: Strings.appVersion) {
                 updateState = .available(release)
             } else if silent {

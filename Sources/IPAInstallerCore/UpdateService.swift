@@ -8,11 +8,14 @@ public enum UpdateError: Error, Equatable, LocalizedError, Sendable {
     case checksumMismatch
     case invalidSignature(String)
     case unsafeInstallLocation
+    case httpStatus(Int)
 
     public var errorDescription: String? {
         switch self {
         case .invalidResponse:
             return "Не удалось получить данные о релизе."
+        case .httpStatus(let code):
+            return "GitHub ответил HTTP \(code). Попробуйте позже."
         case .noCompatibleAsset:
             return "В последнем релизе нет сборки для macOS (arm64)."
         case .checksumUnavailable:
@@ -54,8 +57,35 @@ public enum UpdateService {
     public static let repository = "alebastr12/iphone-ipa-installer"
     public static let expectedTeamID = "YB4B8ZSCP5"
 
+    /// HTML-адрес последнего релиза: GitHub отвечает редиректом 302 на `/releases/tag/<tag>`
+    /// без лимитов REST API (анонимный api.github.com часто упирается в 403 rate limit).
     public static func latestReleaseURL(repository: String = UpdateService.repository) -> URL {
-        URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
+        URL(string: "https://github.com/\(repository)/releases/latest")!
+    }
+
+    /// Разбирает последний релиз из конечного URL после редиректа `/releases/latest`
+    /// (например, `https://github.com/<owner>/<repo>/releases/tag/v0.2.1`).
+    public static func parseLatestRelease(finalURL: URL, repository: String = UpdateService.repository) throws -> UpdateRelease {
+        let components = finalURL.pathComponents
+        guard let tagIndex = components.firstIndex(of: "tag"), tagIndex + 1 < components.count else {
+            throw UpdateError.invalidResponse
+        }
+        let tagName = components[tagIndex + 1]
+        let version = tagName.hasPrefix("v") ? String(tagName.dropFirst()) : tagName
+        guard !version.isEmpty else { throw UpdateError.invalidResponse }
+        guard let archiveURL = URL(string: "https://github.com/\(repository)/releases/download/\(tagName)/IPAInstaller-\(version)-arm64.zip"),
+              let checksumURL = URL(string: archiveURL.absoluteString + ".sha256") else {
+            throw UpdateError.invalidResponse
+        }
+        return UpdateRelease(
+            version: version,
+            tagName: tagName,
+            name: "IPA Installer \(version)",
+            notes: nil,
+            pageURL: finalURL,
+            archiveURL: archiveURL,
+            checksumURL: checksumURL,
+            archiveSize: nil)
     }
 
     public static func parseLatestRelease(data: Data) throws -> UpdateRelease {

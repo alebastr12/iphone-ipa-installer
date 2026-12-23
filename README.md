@@ -81,13 +81,13 @@
 ### Готовая сборка
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.2.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.2.1-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.2.0-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.2.1-arm64.zip`.
 
 ### Сборка из исходников
 
