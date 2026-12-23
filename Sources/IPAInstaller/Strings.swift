@@ -28,6 +28,8 @@ enum Strings {
     static let signInCodeEmpty = "Введите код 2FA."
     static let signInInProgress = "Вход…"
     static let searchPlaceholder = "Поиск"
+    static let filterAll = "Все"
+    static let filterRemoved = "Удалённые из App Store"
     static let selectAll = "Выбрать все"
     static let clearSelection = "Снять выбор"
     static let stop = "Остановить"

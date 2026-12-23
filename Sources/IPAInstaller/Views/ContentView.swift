@@ -176,6 +176,14 @@ struct ContentView: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField(Strings.searchPlaceholder, text: $model.searchText)
                 .textFieldStyle(.plain)
+            Picker("", selection: $model.storeFilter) {
+                Text(Strings.filterAll).tag(StoreFilter.all)
+                Text(Strings.filterRemoved).tag(StoreFilter.removedFromStore)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .disabled(model.isQueueRunning)
             Button(Strings.selectAll) { model.selectAllVisible() }
                 .disabled(model.isQueueRunning || model.visibleRows.isEmpty)
             Button(Strings.clearSelection) { model.clearSelection() }
@@ -206,7 +214,7 @@ struct ContentView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Spacer()
-            if !model.searchText.trimmingCharacters(in: .whitespaces).isEmpty && !model.rows.isEmpty {
+            if !model.rows.isEmpty {
                 Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(.secondary)
                 Text(Strings.nothingFound).foregroundStyle(.secondary)
             } else if !model.isSignedIn && model.library.isEmpty {

@@ -9,6 +9,11 @@ struct LogSheetContent: Identifiable {
     let text: String
 }
 
+enum StoreFilter: String, CaseIterable, Hashable {
+    case all
+    case removedFromStore
+}
+
 extension EngineStatus {
     var activeAccount: EngineAccount? {
         if let account { return account }
@@ -35,6 +40,7 @@ final class AppModel {
     var rows: [AppRow] = []
     var selectedIDs: Set<String> = []
     var searchText = ""
+    var storeFilter: StoreFilter = .all
     var isRefreshingPurchases = false
     var lastPurchasesRefresh: Date?
     var jobPhases: [String: JobPhase] = [:]
@@ -100,9 +106,13 @@ final class AppModel {
     }
 
     var visibleRows: [AppRow] {
+        var result = rows
+        if storeFilter == .removedFromStore {
+            result = result.filter(\.isRemovedFromStore)
+        }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return rows }
-        return rows.filter { row in
+        guard !query.isEmpty else { return result }
+        return result.filter { row in
             row.name.localizedCaseInsensitiveContains(query)
                 || (row.bundleID?.localizedCaseInsensitiveContains(query) ?? false)
         }

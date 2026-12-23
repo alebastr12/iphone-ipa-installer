@@ -86,6 +86,13 @@ public struct AppRow: Equatable, Identifiable, Sendable {
     public var isHiddenPurchase: Bool
     public var purchase: PurchaseItem?
     public var library: LibraryEntry?
+
+    /// Приложение удалено из App Store (скрыто из витрины) либо есть только в локальной
+    /// библиотеке и отсутствует в покупках активного Apple ID.
+    public var isRemovedFromStore: Bool {
+        if let purchase { return purchase.hiddenFromStorefront == true }
+        return !isInActivePurchases
+    }
 }
 
 public enum JobPhase: Equatable, Sendable {

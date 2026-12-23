@@ -53,3 +53,14 @@ private func lib(_ bid: String, name: String? = nil, appID: Int64?, version: Str
     #expect(rows[0].state == .newerOnDevice(installed: "201.0", target: "200.5"))
     #expect(rows[1].state == .notDownloaded(target: "2.0"))
 }
+
+@Test func removedFromStoreFlagCoversHiddenPurchasesAndLibraryOnly() {
+    let hidden = PurchaseItem(appId: 1, bundleId: "", name: "СберБанк", version: nil, purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: true)
+    let visible = PurchaseItem(appId: 2, bundleId: "com.x.app", name: "Видимое", version: "1.0", purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: false)
+    let orphan = lib("com.bscmsc.vsepoluchitsy", name: "Все просто", appID: 1673509494, version: "17.3.6")
+    let rows = RowBuilder.build(purchases: [hidden, visible], library: [orphan.bundleID: orphan], installed: [:], isSignedIn: true)
+    let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+    #expect(byID["app:1"]?.isRemovedFromStore == true)
+    #expect(byID["app:2"]?.isRemovedFromStore == false)
+    #expect(byID["lib:com.bscmsc.vsepoluchitsy"]?.isRemovedFromStore == true)
+}
