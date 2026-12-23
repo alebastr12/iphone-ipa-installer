@@ -14,6 +14,14 @@ enum StoreFilter: String, CaseIterable, Hashable {
     case removedFromStore
 }
 
+enum StateFilter: String, CaseIterable, Hashable {
+    case any
+    case notInstalled
+    case updateAvailable
+    case inLibrary
+    case notDownloaded
+}
+
 enum UpdateState: Equatable {
     case idle
     case checking
@@ -55,6 +63,9 @@ final class AppModel {
     var selectedIDs: Set<String> = []
     var searchText = ""
     var storeFilter: StoreFilter = .all
+    var stateFilter: StateFilter = .any
+    var searchFocusRequest = 0
+    var pendingDeleteRow: AppRow?
     var isRefreshingPurchases = false
     var lastPurchasesRefresh: Date?
     var jobPhases: [String: JobPhase] = [:]
@@ -124,6 +135,27 @@ final class AppModel {
         var result = rows
         if storeFilter == .removedFromStore {
             result = result.filter(\.isRemovedFromStore)
+        }
+        switch stateFilter {
+        case .any:
+            break
+        case .notInstalled:
+            result = result.filter { $0.installedVersion == nil }
+        case .updateAvailable:
+            result = result.filter { row in
+                if case .updateAvailable = row.state { return true }
+                return false
+            }
+        case .inLibrary:
+            result = result.filter { row in
+                if case .inLibrary = row.state { return true }
+                return false
+            }
+        case .notDownloaded:
+            result = result.filter { row in
+                if case .notDownloaded = row.state { return true }
+                return false
+            }
         }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return result }
@@ -218,6 +250,7 @@ final class AppModel {
             engine = EngineClient(baseURL: baseURL)
             engineState = .ready
             registerTerminationObserver()
+            Notifier.requestAuthorizationIfNeeded()
             await loadDeviceToolsVersion()
             await refreshAll(initial: true)
             startDevicePolling()
@@ -424,6 +457,79 @@ final class AppModel {
     func clearSelection() {
         guard !isQueueRunning else { return }
         selectedIDs.subtract(visibleRows.map(\.id))
+    }
+
+    /// Отмечает все видимые приложения, которых нет на подключённом iPhone.
+    func selectVisibleNotInstalled() {
+        guard !isQueueRunning else { return }
+        selectedIDs.formUnion(visibleRows.filter { $0.installedVersion == nil }.map(\.id))
+    }
+
+    func requestSearchFocus() {
+        searchFocusRequest &+= 1
+    }
+
+    // MARK: - External IPA & library management
+
+    func importExternalIPAs(_ urls: [URL]) async {
+        guard let store else { return }
+        let ipaURLs = urls.filter { $0.pathExtension.lowercased() == "ipa" }
+        guard !ipaURLs.isEmpty else { return }
+        var imported = 0
+        var failed = 0
+        for url in ipaURLs {
+            do {
+                let metadata = try await IPAMetadataReader.read(ipaURL: url)
+                let iconData = await IconLoader.iconData(forBundleID: metadata.bundleID)
+                _ = try await store.importIPA(source: url, metadata: metadata, appID: metadata.appID, accountID: nil,
+                                              dsid: nil, sinfFiles: [], metadataFile: nil, iconData: iconData,
+                                              sourceKind: "drop")
+                imported += 1
+            } catch {
+                failed += 1
+                recordError("Не удалось добавить \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        library = (try? await store.load()) ?? library
+        rebuildRows()
+        if failed == 0 {
+            bannerMessage = Strings.importedDropped(imported)
+            bannerIsError = false
+        } else if imported > 0 {
+            bannerMessage = Strings.importedDroppedPartial(imported, failed: failed)
+            bannerIsError = true
+        } else {
+            bannerMessage = Strings.importedDroppedFailed(failed)
+            bannerIsError = true
+        }
+    }
+
+    func revealInFinder(_ row: AppRow) {
+        guard let store, let entry = row.library else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([store.ipaURL(for: entry)])
+    }
+
+    func requestDeleteLibraryIPA(_ row: AppRow) {
+        guard !isQueueRunning, row.library != nil else { return }
+        pendingDeleteRow = row
+    }
+
+    func confirmDeleteLibraryIPA() async {
+        guard let store, let row = pendingDeleteRow, let entry = row.library else {
+            pendingDeleteRow = nil
+            return
+        }
+        pendingDeleteRow = nil
+        do {
+            try await store.removeEntry(bundleID: entry.bundleID)
+            library = (try? await store.load()) ?? library
+            rebuildRows()
+            bannerMessage = Strings.deletedFromLibrary(row.name)
+            bannerIsError = false
+        } catch {
+            bannerMessage = "Не удалось удалить IPA: \(error.localizedDescription)"
+            bannerIsError = true
+        }
     }
 
     // MARK: - Sign in
@@ -724,6 +830,7 @@ final class AppModel {
             }
         }
         progressStage = Strings.stageShort(update.phase)
+        NSApplication.shared.dockTile.badgeLabel = "\(progressIndex)/\(progressTotal)"
         if case .failed(let message, _) = update.phase {
             recordError(message)
         }
@@ -733,6 +840,10 @@ final class AppModel {
         isQueueRunning = false
         queueSummary = summary
         queueTask = nil
+        NSApplication.shared.dockTile.badgeLabel = nil
+        if summary.installed > 0 || summary.failed > 0 {
+            Notifier.notifyQueueFinished(summary)
+        }
         if let store {
             library = (try? await store.load()) ?? library
         }

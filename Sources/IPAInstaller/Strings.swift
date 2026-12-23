@@ -32,6 +32,19 @@ enum Strings {
     static let searchPlaceholder = "Поиск"
     static let filterAll = "Все"
     static let filterRemoved = "Удалённые из App Store"
+    static let filterAnyState = "Любое состояние"
+    static let filterNotInstalled = "Не установлено на iPhone"
+    static let filterUpdateAvailable = "Есть обновление"
+    static let filterInLibrary = "В библиотеке"
+    static let filterNotDownloaded = "Не скачано"
+    static let markNotInstalled = "Отметить не установленные"
+    static let find = "Найти"
+    static let dropHint = "Отпустите IPA, чтобы добавить в библиотеку"
+    static let contextCopyBundle = "Скопировать bundle ID"
+    static let contextRevealInFinder = "Показать в Finder"
+    static let contextDeleteFromLibrary = "Удалить IPA из библиотеки"
+    static let deleteConfirmTitle = "Удалить IPA из библиотеки?"
+    static let deleteConfirmButton = "Удалить"
     static let selectAll = "Выбрать все"
     static let clearSelection = "Снять выбор"
     static let stop = "Остановить"
@@ -66,6 +79,15 @@ enum Strings {
     static let purchasedAt = "Покупка: "
 
     static func installSelected(_ count: Int) -> String { "Установить выбранные (\(count))" }
+    static func deleteConfirmMessage(_ name: String) -> String {
+        "Файл «\(name)» и его SINF/metadata/иконка будут удалены из библиотеки. Приложения на iPhone это не затронет."
+    }
+    static func importedDropped(_ count: Int) -> String { "Добавлено в библиотеку: \(count)." }
+    static func importedDroppedPartial(_ imported: Int, failed: Int) -> String {
+        "Добавлено в библиотеку: \(imported), не удалось: \(failed)."
+    }
+    static func importedDroppedFailed(_ failed: Int) -> String { "Не удалось добавить IPA: \(failed)." }
+    static func deletedFromLibrary(_ name: String) -> String { "«\(name)» удалён из библиотеки." }
     static func updateAvailable(_ version: String) -> String { "Доступно обновление \(version)" }
     static func updateUpToDate(_ version: String) -> String { "У вас последняя версия (\(version))." }
     static func updateDownloading(_ percent: Int) -> String { "Загрузка обновления… \(percent)%" }

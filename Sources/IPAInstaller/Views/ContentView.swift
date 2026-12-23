@@ -1,9 +1,12 @@
 import AppKit
 import IPAInstallerCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Bindable var model: AppModel
+    @FocusState private var searchFocused: Bool
+    @State private var isDropTargeted = false
 
     var body: some View {
         Group {
@@ -19,6 +22,9 @@ struct ContentView: View {
         }
         .frame(minWidth: 760, minHeight: 560)
         .task { await model.start() }
+        .onChange(of: model.searchFocusRequest) { _, _ in
+            searchFocused = true
+        }
         .sheet(isPresented: $model.isSignInPresented) { SignInSheet(model: model) }
         .sheet(item: $model.logSheet) { content in LogSheet(content: content) }
         .sheet(isPresented: $model.showAbout) { AboutView(model: model) }
@@ -52,6 +58,63 @@ struct ContentView: View {
             listArea
             Divider()
             footer
+        }
+        .overlay {
+            if isDropTargeted {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12))
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [8]))
+                    Label(Strings.dropHint, systemImage: "square.and.arrow.down")
+                        .font(.headline)
+                        .padding(12)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .padding(8)
+                .allowsHitTesting(false)
+            }
+        }
+        .onDrop(of: [UTType.fileURL.identifier], isTargeted: $isDropTargeted) { providers in
+            handleDrop(providers)
+            return true
+        }
+        .confirmationDialog(
+            Strings.deleteConfirmTitle,
+            isPresented: Binding(
+                get: { model.pendingDeleteRow != nil },
+                set: { if !$0 { model.pendingDeleteRow = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(Strings.deleteConfirmButton, role: .destructive) {
+                Task { await model.confirmDeleteLibraryIPA() }
+            }
+            Button(Strings.cancel, role: .cancel) { model.pendingDeleteRow = nil }
+        } message: {
+            if let row = model.pendingDeleteRow {
+                Text(Strings.deleteConfirmMessage(row.name))
+            }
+        }
+    }
+
+    private func handleDrop(_ providers: [NSItemProvider]) {
+        let box = DroppedURLBox()
+        let group = DispatchGroup()
+        for provider in providers {
+            group.enter()
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                defer { group.leave() }
+                if let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) {
+                    box.append(url)
+                } else if let url = item as? URL {
+                    box.append(url)
+                }
+            }
+        }
+        group.notify(queue: .main) {
+            let urls = box.snapshot()
+            Task { @MainActor in
+                await model.importExternalIPAs(urls)
+            }
         }
     }
 
@@ -133,6 +196,9 @@ struct ContentView: View {
             parts.append("USB")
         } else if device.wireless == true {
             parts.append("Wi-Fi")
+        }
+        if let battery = device.batteryPercent {
+            parts.append("\(battery)%")
         }
         return parts.joined(separator: " · ")
     }
@@ -281,26 +347,61 @@ struct ContentView: View {
     }
 
     private var searchBar: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(Strings.searchPlaceholder, text: $model.searchText)
-                .textFieldStyle(.plain)
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField(Strings.searchPlaceholder, text: $model.searchText)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .disabled(model.isQueueRunning)
+                Picker("", selection: $model.storeFilter) {
+                    Text(Strings.filterAll).tag(StoreFilter.all)
+                    Text(Strings.filterRemoved).tag(StoreFilter.removedFromStore)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
                 .disabled(model.isQueueRunning)
-            Picker("", selection: $model.storeFilter) {
-                Text(Strings.filterAll).tag(StoreFilter.all)
-                Text(Strings.filterRemoved).tag(StoreFilter.removedFromStore)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .disabled(model.isQueueRunning)
-            Button(Strings.selectAll) { model.selectAllVisible() }
-                .disabled(model.isQueueRunning || model.visibleRows.isEmpty)
-            Button(Strings.clearSelection) { model.clearSelection() }
-                .disabled(model.isQueueRunning || model.selectedIDs.isEmpty)
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(StateFilter.allCases, id: \.self) { filter in
+                        Button {
+                            model.stateFilter = filter
+                        } label: {
+                            if model.stateFilter == filter {
+                                Label(stateFilterLabel(filter), systemImage: "checkmark")
+                            } else {
+                                Text(stateFilterLabel(filter))
+                            }
+                        }
+                    }
+                } label: {
+                    Label(stateFilterLabel(model.stateFilter), systemImage: "line.3.horizontal.decrease.circle")
+                }
+                .fixedSize()
+                .disabled(model.isQueueRunning)
+                Spacer()
+                Button(Strings.markNotInstalled) { model.selectVisibleNotInstalled() }
+                    .disabled(model.isQueueRunning || model.visibleRows.allSatisfy { $0.installedVersion != nil })
+                Button(Strings.selectAll) { model.selectAllVisible() }
+                    .disabled(model.isQueueRunning || model.visibleRows.isEmpty)
+                Button(Strings.clearSelection) { model.clearSelection() }
+                    .disabled(model.isQueueRunning || model.selectedIDs.isEmpty)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+
+    private func stateFilterLabel(_ filter: StateFilter) -> String {
+        switch filter {
+        case .any: return Strings.filterAnyState
+        case .notInstalled: return Strings.filterNotInstalled
+        case .updateAvailable: return Strings.filterUpdateAvailable
+        case .inLibrary: return Strings.filterInLibrary
+        case .notDownloaded: return Strings.filterNotDownloaded
+        }
     }
 
     @ViewBuilder
@@ -359,6 +460,19 @@ struct ContentView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private final class DroppedURLBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var urls: [URL] = []
+
+        func append(_ url: URL) {
+            lock.lock(); urls.append(url); lock.unlock()
+        }
+
+        func snapshot() -> [URL] {
+            lock.lock(); defer { lock.unlock() }; return urls
+        }
     }
 
     @ViewBuilder

@@ -58,3 +58,33 @@ import Foundation
     #expect(Strings.phaseText(.failed(message: "Не удалось скачать", log: "")).contains("Не удалось скачать"))
     #expect(Strings.phaseText(.failed(message: "", log: "")) == "Ошибка")
 }
+
+@MainActor
+@Test func stateFilterAndMarkNotInstalledSelection() throws {
+    let model = AppModel()
+    func purchase(_ id: Int64, _ bundle: String, _ name: String, version: String) throws -> PurchaseItem {
+        let json = "{\"appId\":\(id),\"bundleId\":\"\(bundle)\",\"name\":\"\(name)\",\"version\":\"\(version)\",\"platforms\":[\"iphone\"]}"
+        return try JSONDecoder().decode(PurchaseItem.self, from: Data(json.utf8))
+    }
+    let notInstalled = try purchase(1, "com.a.app", "A", version: "1.0")
+    let upToDate = try purchase(2, "com.b.app", "B", version: "2.0")
+    let update = try purchase(3, "com.c.app", "C", version: "3.0")
+    let rows = RowBuilder.build(purchases: [notInstalled, upToDate, update], library: [:], installed: ["com.b.app": "2.0", "com.c.app": "1.0"], isSignedIn: true)
+    model.rows = rows
+    model.stateFilter = .notInstalled
+    #expect(model.visibleRows.map(\.name) == ["A"])
+    model.stateFilter = .updateAvailable
+    #expect(model.visibleRows.map(\.name) == ["C"])
+    model.stateFilter = .any
+    model.selectedIDs = []
+    model.selectVisibleNotInstalled()
+    #expect(model.selectedIDs == Set(rows.filter { $0.name == "A" }.map(\.id)))
+}
+
+@MainActor
+@Test func searchFocusRequestIncrements() {
+    let model = AppModel()
+    let before = model.searchFocusRequest
+    model.requestSearchFocus()
+    #expect(model.searchFocusRequest == before + 1)
+}

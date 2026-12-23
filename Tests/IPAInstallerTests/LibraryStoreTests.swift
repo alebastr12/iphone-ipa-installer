@@ -80,3 +80,25 @@ private func tempStore() -> LibraryStore {
     let apps = try FileManager.default.contentsOfDirectory(atPath: store.appsDirectory.path)
     #expect(apps.contains("com.example.keep.ipa"))
 }
+
+@Test func removeEntryDeletesIPASidecarsAndIcon() async throws {
+    let store = tempStore()
+    let src = FileManager.default.temporaryDirectory.appendingPathComponent("src-\(UUID().uuidString).ipa")
+    try makeIPA(at: src, bundleID: "com.example.drop", name: "Drop", version: "1.0", build: "1", executable: "Drop")
+    let meta = try await IPAMetadataReader.read(ipaURL: src)
+    let sinfName = try await store.writeSINF(Data("sinf".utf8), bundleID: meta.bundleID, dsid: "1")
+    let metaName = try await store.writeMetadata(Data("meta".utf8), bundleID: meta.bundleID)
+    let entry = try await store.importIPA(source: src, metadata: meta, appID: 42, accountID: nil, dsid: "1",
+        sinfFiles: [sinfName], metadataFile: metaName, iconData: Data([0x89]), sourceKind: "drop")
+    let ipaURL = store.ipaURL(for: entry)
+    let sinfURL = try #require(store.externalSinfURLs(for: entry).first)
+    let metaURL = try #require(store.externalMetadataURL(for: entry))
+    let iconURL = store.iconsDirectory.appendingPathComponent("com.example.drop.png")
+    try await store.removeEntry(bundleID: "com.example.drop")
+    #expect(!FileManager.default.fileExists(atPath: ipaURL.path))
+    #expect(!FileManager.default.fileExists(atPath: sinfURL.path))
+    #expect(!FileManager.default.fileExists(atPath: metaURL.path))
+    #expect(!FileManager.default.fileExists(atPath: iconURL.path))
+    let loaded = try await store.load()
+    #expect(loaded["com.example.drop"] == nil)
+}

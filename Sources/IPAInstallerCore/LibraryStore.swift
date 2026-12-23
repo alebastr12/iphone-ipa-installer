@@ -128,6 +128,25 @@ public actor LibraryStore {
         return result
     }
 
+    /// Удаляет IPA из библиотеки вместе с его SINF, metadata и иконкой.
+    public func removeEntry(bundleID: String) async throws {
+        let fm = FileManager.default
+        var entries = try await load()
+        guard let entry = entries[bundleID] else { return }
+        try? fm.removeItem(at: ipaURL(for: entry))
+        for sinf in externalSinfURLs(for: entry) {
+            try? fm.removeItem(at: sinf)
+        }
+        if let metadata = externalMetadataURL(for: entry) {
+            try? fm.removeItem(at: metadata)
+        }
+        if let icon = entry.iconFile {
+            try? fm.removeItem(at: iconsDirectory.appendingPathComponent(icon))
+        }
+        entries[bundleID] = nil
+        try saveIndex(entries)
+    }
+
     /// Убирает недокачанные/временные файлы из Library/.downloads (например, после
     /// аварийного завершения приложения). Вызывается при старте, когда очередь пуста.
     public func cleanDownloads() {

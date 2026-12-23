@@ -21,8 +21,16 @@
 - **Список покупок** с поиском: видны и приложения, удалённые из App Store. Показывается
   состояние каждой строки: «На iPhone», «На iPhone X → Y» (доступно обновление), «На
   iPhone новее», «В библиотеке», «Не скачано».
-- **Фильтр «Все / Удалённые из App Store»** — быстро отбирает приложения, скрытые из
-  витрины, и позиции из библиотеки, которых нет в покупках активного Apple ID.
+- **Фильтры**: «Все / Удалённые из App Store» (приложения, скрытые из витрины, и позиции
+  библиотеки вне покупок активного Apple ID) и фильтр по состоянию («Не установлено на
+  iPhone», «Есть обновление», «В библиотеке», «Не скачано»). Кнопка «Отметить не
+  установленные» одним движением выбирает всё, чего нет на подключённом iPhone.
+- **Drag & drop IPA** в окно добавляет файл в библиотеку. В контекстном меню строки —
+  «Показать в Finder», «Скопировать bundle ID», «Удалить IPA из библиотеки» (с
+  подтверждением; приложения на iPhone не затрагиваются).
+- **Мелочи для удобства**: заряд iPhone и тип подключения в шапке, уведомление macOS и
+  прогресс в Dock по завершении очереди, горячие клавиши ⌘F (поиск), ⌘R (обновить), ⌘↩
+  (установить выбранные).
 - **Своя библиотека IPA** в `~/Library/Application Support/IPA Installer/Library/`.
   При первом запуске существующая библиотека iMazing один раз копируется (исходная папка
   только читается): IPA, SINF, `iTunesMetadata` и иконки. Дальше iMazing не нужен.
@@ -81,13 +89,13 @@
 ### Готовая сборка
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.2.1-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.3.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.2.1-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.3.0-arm64.zip`.
 
 ### Сборка из исходников
 
@@ -181,8 +189,8 @@ Sources/IPAInstallerCore/   модели, ProcessRunner, чтение IPA, би�
                             движок (запуск + HTTP-клиент), DeviceService, RowBuilder,
                             InstallCoordinator, иконки, диагностика
 Sources/IPAInstaller/       SwiftUI-приложение (AppModel, Strings, Views)
-Tests/IPAInstallerTests/    67 юнит-тестов ядра (Swift Testing)
-Tests/IPAInstallerAppTests/ 5 тестов AppModel
+Tests/IPAInstallerTests/    68 юнит-тестов ядра (Swift Testing)
+Tests/IPAInstallerAppTests/ 7 тестов AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
 docs/BUILDING.md            сборка и выпуск релиза (Developer ID, нотаризация)
@@ -190,7 +198,7 @@ docs/superpowers/           дизайн-документ и план реали
 ```
 
 ```bash
-swift test          # 72 теста
+swift test          # 75 тестов
 swift build         # сборка без .app-бандла
 ./scripts/build-app.sh
 ```
