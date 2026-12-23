@@ -31,3 +31,17 @@ import IPAInstallerCore
     model.noteEngineFailure(CancellationError())
     #expect(model.engineState == .ready)
 }
+
+@MainActor
+@Test func lateJobUpdatesAfterCancelOrFinishAreIgnored() {
+    let model = AppModel()
+    let rowID = "app:1"
+    model.isQueueRunning = true
+    model.apply(JobUpdate(rowID: rowID, phase: .installing(progress: 0.5, stage: "InstallingApplication")))
+    model.apply(JobUpdate(rowID: rowID, phase: .cancelled))
+    model.apply(JobUpdate(rowID: rowID, phase: .installing(progress: 0.9, stage: "InstallingApplication")))
+    #expect(model.jobPhases[rowID] == .cancelled)
+    model.isQueueRunning = false
+    model.apply(JobUpdate(rowID: rowID, phase: .done))
+    #expect(model.jobPhases[rowID] == .cancelled)
+}
