@@ -131,48 +131,67 @@ struct ContentView: View {
     private var deviceView: some View {
         HStack(spacing: 8) {
             if let device = model.device {
-                Image(systemName: "iphone").foregroundStyle(.secondary)
-                if model.devices.count > 1 {
-                    Menu {
-                        ForEach(model.devices) { candidate in
-                            Button {
-                                Task { await model.selectDevice(candidate) }
-                            } label: {
-                                if candidate.udid == device.udid {
-                                    Label(deviceMenuTitle(candidate), systemImage: "checkmark")
-                                } else {
-                                    Text(deviceMenuTitle(candidate))
-                                }
+                Menu {
+                    ForEach(model.devices) { candidate in
+                        Button {
+                            Task { await model.selectDevice(candidate) }
+                        } label: {
+                            if candidate.udid == device.udid {
+                                Label(deviceMenuTitle(candidate), systemImage: "checkmark")
+                            } else {
+                                Text(deviceMenuTitle(candidate))
                             }
                         }
-                    } label: {
-                        deviceTitle(device)
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
+                    Divider()
+                    Button(Strings.refresh) {
+                        Task {
+                            await model.refreshDevices()
+                            await model.refreshInstalled()
+                        }
+                    }
                     .disabled(model.isQueueRunning)
-                } else {
-                    deviceTitle(device)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: deviceSymbol(device)).foregroundStyle(.secondary)
+                        deviceTitle(device)
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .disabled(model.isQueueRunning)
+                .help(Strings.chooseDevice)
             } else {
                 Image(systemName: "iphone.slash").foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Strings.noDevice).font(.headline)
                     Text(Strings.noDeviceHint).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-            }
-            Button {
-                Task {
-                    await model.refreshDevices()
-                    await model.refreshInstalled()
+                Button {
+                    Task {
+                        await model.refreshDevices()
+                        await model.refreshInstalled()
+                    }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
                 }
-            } label: {
-                Image(systemName: "arrow.clockwise")
+                .buttonStyle(.borderless)
+                .help(Strings.refresh)
+                .disabled(model.isQueueRunning)
             }
-            .buttonStyle(.borderless)
-            .help(Strings.refresh)
-            .disabled(model.isQueueRunning)
         }
+    }
+
+    private func deviceSymbol(_ device: DeviceInfo) -> String {
+        let haystack = ((device.productType ?? "") + " " + device.name).lowercased()
+        return haystack.contains("ipad") ? "ipad" : "iphone"
     }
 
     private func deviceTitle(_ device: DeviceInfo) -> some View {
@@ -186,6 +205,7 @@ struct ContentView: View {
         var parts = [device.name]
         if let version = device.productVersion { parts.append("iOS \(version)") }
         parts.append(device.usb == true ? "USB" : "Wi-Fi")
+        if let battery = device.batteryPercent { parts.append("\(battery)%") }
         return parts.joined(separator: " · ")
     }
 

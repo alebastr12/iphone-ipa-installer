@@ -111,3 +111,17 @@ import Foundation
     #expect(text.contains("/"))
     #expect(text.contains("2 МБ/с"))
 }
+
+@MainActor
+@Test func selectDeviceStoresSelectionForNextLaunch() async {
+    let key = AppModel.selectedDeviceDefaultsKey
+    UserDefaults.standard.removeObject(forKey: key)
+    let model = AppModel()
+    let iphone = DeviceInfo(udid: "iphone-1", name: "iPhone", productVersion: "27.2", usb: true, wireless: true)
+    let ipad = DeviceInfo(udid: "ipad-1", name: "iPad", productVersion: "27.2", usb: false, wireless: true, network: true)
+    model.device = iphone
+    await model.selectDevice(ipad)
+    #expect(model.device?.udid == "ipad-1")
+    #expect(UserDefaults.standard.string(forKey: key) == "ipad-1")
+    UserDefaults.standard.removeObject(forKey: key)
+}

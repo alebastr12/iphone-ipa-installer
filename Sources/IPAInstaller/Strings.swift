@@ -11,6 +11,7 @@ enum Strings {
     static let engineFailedTitle = "Движок не запустился"
     static let retry = "Повторить"
     static let noDevice = "iPhone не подключён"
+    static let chooseDevice = "Выбрать устройство"
     static let noDeviceHint = "Подключите кабелем, разблокируйте и нажмите «Доверять»"
     static let refresh = "Обновить"
     static let signIn = "Войти в Apple ID"
