@@ -131,7 +131,12 @@ public enum ImazingImporter {
         }
 
         meta.schemaVersion = 1
-        meta.imazingImportDone = true
+        // Флаг «импорт завершён» ставим только при полном успехе: если часть файлов не
+        // прочиталась, при следующем запуске импорт повторится (уже импортированные IPA
+        // пропускаются по mtime), а пользователь увидит предупреждение.
+        if failed == 0 {
+            meta.imazingImportDone = true
+        }
         if let data = try? JSONEncoder().encode(meta) {
             try? fm.createDirectory(at: metaFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: metaFile, options: .atomic)

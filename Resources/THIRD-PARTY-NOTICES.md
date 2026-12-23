@@ -31,10 +31,12 @@ IPA Installer — неофициальное приложение, не связ
 - **libzip** — лицензия BSD-3-Clause. Исходники: https://libzip.org. Текст:
   `Licenses/libzip-BSD-3.txt`.
 - **OpenSSL** (libssl/libcrypto) — лицензия Apache-2.0. Исходники:
-  https://www.openssl.org.
+  https://www.openssl.org. Текст: `Licenses/openssl-Apache-2.0.txt`.
 - **XZ Utils / liblzma** — лицензия 0BSD. Исходники: https://tukaani.org/xz.
-- **Zstandard (libzstd)** — лицензия BSD-3-Clause. Исходники:
-  https://github.com/facebook/zstd.
+  Текст: `Licenses/xz-0BSD.txt`.
+- **Zstandard (libzstd)** — лицензия BSD-3-Clause (двойное лицензирование BSD/GPLv2).
+  Исходники: https://github.com/facebook/zstd. Тексты: `Licenses/zstd-LICENSE.txt`,
+  `Licenses/zstd-COPYING.txt`.
 - **netmuxd** — лицензия указана в `Licenses/netmuxd-LICENSE.txt`. Исходники:
   https://github.com/jkcoxson/netmuxd.
 

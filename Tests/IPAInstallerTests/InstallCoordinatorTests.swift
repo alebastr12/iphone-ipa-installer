@@ -17,10 +17,13 @@ actor FakeEngine: EngineClientProtocol {
     private var makeIPA: (@Sendable (URL) throws -> URL)?
     private var nextError: String?
     private var hang = false
+    private var slowStart = false
+    private var makePartial = false
 
-    func configureNextDownload(_ make: @escaping @Sendable (URL) throws -> URL) { makeIPA = make; nextError = nil; hang = false }
-    func configureErrorDownload(_ error: String) { makeIPA = nil; nextError = error; hang = false }
-    func configureHangingDownload() { makeIPA = nil; nextError = nil; hang = true }
+    func configureNextDownload(_ make: @escaping @Sendable (URL) throws -> URL) { makeIPA = make; nextError = nil; hang = false; slowStart = false }
+    func configureErrorDownload(_ error: String) { makeIPA = nil; nextError = error; hang = false; slowStart = false }
+    func configureHangingDownload() { makeIPA = nil; nextError = nil; hang = true; slowStart = false }
+    func configureSlowStart(createPartial: Bool) { makeIPA = nil; nextError = nil; hang = false; slowStart = true; makePartial = createPartial }
 
     func status() async throws -> EngineStatus { throw EngineError(message: "unused") }
     func login(email: String, password: String, authCode: String?, loginAttemptId: String?) async throws -> LoginResponse { throw EngineError(message: "unused") }
@@ -36,6 +39,14 @@ actor FakeEngine: EngineClientProtocol {
             DownloadJobDTO(id: jobId, appName: appName, bundleId: bundleId, appId: appId, version: nil,
                            progress: progress, bytesRead: bytesRead, totalBytes: totalBytes, speed: nil,
                            status: status, error: error, warning: nil, outputPath: outputPath)
+        }
+        if slowStart {
+            if makePartial {
+                try Data("partial".utf8).write(to: outputDirectory.appendingPathComponent("partial.ipa.tmp"))
+            }
+            try await Task.sleep(for: .milliseconds(200))
+            script = [job("downloading", progress: 10, bytesRead: 10, totalBytes: 100)]
+            return jobId
         }
         if let make = makeIPA {
             let url = try make(outputDirectory)
@@ -186,4 +197,25 @@ actor FakeDevice: DeviceServiceProtocol {
     #expect(summary == QueueSummary(installed: 0, skipped: 1, failed: 0, cancelled: 0))
     #expect(await engine.started.isEmpty); #expect(await device.installed.isEmpty)
     #expect(updates.snapshot().contains { $0.phase == .skipped(reason: "на iPhone более новая версия") })
+}
+
+
+@Test func cancellationDuringStartDownloadCancelsReturnedJobAndCleansPartialFile() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("coord-\(UUID().uuidString)")
+    let store = LibraryStore(root: root)
+    let engine = FakeEngine(); await engine.configureSlowStart(createPartial: true)
+    let row = AppRow(id: "app:5", appId: 5, bundleID: nil, name: "Приложение", targetVersion: nil, installedVersion: nil,
+                     state: .notDownloaded(target: nil), isInActivePurchases: true, isHiddenPurchase: true, purchase: nil, library: nil)
+    let device = FakeDevice()
+    let coord = InstallCoordinator(engine: engine, device: device, library: store, pollInterval: .milliseconds(10))
+    let updates = UpdateCollector()
+    let task = Task { await coord.run(requests: [.init(row: row, accountID: "acc", deviceUDID: "U1")], onUpdate: { updates.append($0) }) }
+    try await Task.sleep(for: .milliseconds(50))
+    task.cancel()
+    let summary = await task.value
+    #expect(summary.cancelled == 1)
+    #expect(await engine.cancelled == ["job_1"])
+    let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: store.downloadsDirectory.path)) ?? []
+    #expect(leftovers.isEmpty)
+    #expect(updates.snapshot().last?.phase == .cancelled)
 }

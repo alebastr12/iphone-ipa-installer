@@ -97,3 +97,17 @@ actor StubRunner: ProcessRunning {
         #expect(e.log.contains("CreatingStagingDirectory"))
     }
 }
+
+@Test func purchasesMessageMapsExpiredSessionAndWrapsRaw() {
+    #expect(ErrorText.purchasesMessage(for: "you must select an authenticated Apple ID account").contains("войдите"))
+    #expect(ErrorText.purchasesMessage(for: "HTTP 500").contains("Не удалось обновить список покупок"))
+    #expect(ErrorText.purchasesMessage(for: "HTTP 500").contains("HTTP 500"))
+}
+
+@Test func installErrorMapperHandlesDisconnectsAndDoesNotMisclassifyVerification() {
+    #expect(ErrorText.installMessage(for: "ERROR: Could not connect to lockdownd: Invalid argument").contains("отключён"))
+    #expect(ErrorText.installMessage(for: "Could not communicate with device").contains("отключён"))
+    #expect(ErrorText.installMessage(for: "Install failed: connection reset by peer").contains("отключён"))
+    #expect(ErrorText.installMessage(for: "ApplicationVerificationFailed: sinf not found").contains("Apple ID"))
+    #expect(ErrorText.installMessage(for: "ERROR: Could not find device (not found)").contains("не найден"))
+}

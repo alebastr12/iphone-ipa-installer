@@ -197,15 +197,32 @@ final class AppModel {
 
     func refreshAll(initial: Bool) async {
         guard let engine, let store else { return }
-        if let latest = try? await engine.status() { status = latest }
+        do {
+            status = try await engine.status()
+        } catch {
+            noteEngineFailure(error)
+            return
+        }
         library = (try? await store.load()) ?? [:]
 
         if initial,
            let result = await ImazingImporter.importIfNeeded(
                imazingLibrary: ImazingImporter.defaultImazingLibrary, store: store, metaFile: metaFileURL) {
+            if result.failed == 0 {
+                if result.imported > 0 {
+                    bannerMessage = Strings.importedFromImazing(result.imported)
+                    bannerIsError = false
+                }
+            } else if result.imported > 0 {
+                bannerMessage = Strings.importedPartial(result.imported, failed: result.failed)
+                bannerIsError = true
+                recordError(bannerMessage ?? "")
+            } else {
+                bannerMessage = Strings.importFailed(result.failed)
+                bannerIsError = true
+                recordError(bannerMessage ?? "")
+            }
             if result.imported > 0 {
-                bannerMessage = Strings.importedFromImazing(result.imported)
-                bannerIsError = false
                 library = (try? await store.load()) ?? [:]
             }
         }
@@ -220,7 +237,13 @@ final class AppModel {
 
     func refreshDevices() async {
         guard let engine else { return }
-        let devices = (try? await engine.devices()) ?? []
+        let devices: [DeviceInfo]
+        do {
+            devices = try await engine.devices()
+        } catch {
+            noteEngineFailure(error)
+            return
+        }
         let previousUDID = device?.udid
         let chosen: DeviceInfo?
         if let previousUDID, let same = devices.first(where: { $0.udid == previousUDID }) {
@@ -271,11 +294,21 @@ final class AppModel {
                 bannerIsError = false
             }
         } catch {
-            bannerMessage = error.localizedDescription
+            let message = ErrorText.purchasesMessage(for: error.localizedDescription)
+            bannerMessage = message
             bannerIsError = true
-            recordError(error.localizedDescription)
+            recordError(message)
         }
         rebuildRows()
+    }
+
+    /// Реакция на потерю связи с движком в рантайме: показываем экран ошибки с кнопкой
+    /// «Повторить» (перезапуск движка), а не маскируем под «iPhone не подключён».
+    func noteEngineFailure(_ error: Error) {
+        if error is CancellationError { return }
+        guard case .ready = engineState else { return }
+        let details = error.localizedDescription
+        engineState = .failed(details.isEmpty ? Strings.engineNotResponding : "\(Strings.engineNotResponding)\n\(details)")
     }
 
     func rebuildRows() {
@@ -337,9 +370,16 @@ final class AppModel {
     }
 
     func beginSignIn() async {
-        guard let engine, !signInInProgress else { return }
+        guard !signInInProgress else { return }
         let email = signInEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !email.isEmpty, !signInPassword.isEmpty else {
+        let password = signInPassword
+        // Пароль живёт в модели только до попытки входа (требование спецификации).
+        signInPassword = ""
+        guard let engine else {
+            signInError = Strings.signInEngineNotReady
+            return
+        }
+        guard !email.isEmpty, !password.isEmpty else {
             signInError = Strings.signInEmptyFields
             return
         }
@@ -347,7 +387,7 @@ final class AppModel {
         signInError = nil
         defer { signInInProgress = false }
         do {
-            let response = try await engine.login(email: email, password: signInPassword, authCode: nil, loginAttemptId: nil)
+            let response = try await engine.login(email: email, password: password, authCode: nil, loginAttemptId: nil)
             await handleLoginResponse(response)
         } catch {
             signInError = ErrorText.loginMessage(for: error.localizedDescription)

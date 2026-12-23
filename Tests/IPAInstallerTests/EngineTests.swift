@@ -67,3 +67,22 @@ import Testing
     try await Task.sleep(for: .milliseconds(500))
     #expect(!proc.isRunning)
 }
+
+
+final class HangingURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
+}
+
+@Test func engineClientMapsTaskCancellationToCancellationError() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [HangingURLProtocol.self]
+    let session = URLSession(configuration: config)
+    let client = EngineClient(baseURL: URL(string: "http://127.0.0.1:1")!, session: session)
+    let task = Task { try await client.status() }
+    try await Task.sleep(for: .milliseconds(100))
+    task.cancel()
+    await #expect(throws: CancellationError.self) { try await task.value }
+}

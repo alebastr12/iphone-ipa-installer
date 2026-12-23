@@ -12,5 +12,6 @@ let package = Package(
         .target(name: "IPAInstallerCore", path: "Sources/IPAInstallerCore"),
         .executableTarget(name: "IPAInstaller", dependencies: ["IPAInstallerCore"], path: "Sources/IPAInstaller"),
         .testTarget(name: "IPAInstallerTests", dependencies: ["IPAInstallerCore"], path: "Tests/IPAInstallerTests"),
+        .testTarget(name: "IPAInstallerAppTests", dependencies: ["IPAInstaller"], path: "Tests/IPAInstallerAppTests"),
     ]
 )

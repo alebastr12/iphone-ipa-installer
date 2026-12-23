@@ -140,7 +140,14 @@ public struct EngineClient: EngineClientProtocol {
             return (data, http)
         } catch let error as EngineError {
             throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch {
+            if Task.isCancelled {
+                throw CancellationError()
+            }
             throw EngineError(message: error.localizedDescription)
         }
     }

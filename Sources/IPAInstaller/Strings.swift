@@ -26,6 +26,8 @@ enum Strings {
     static let signInHint = "Код из приложения или СМС"
     static let signInEmptyFields = "Введите Apple ID и пароль."
     static let signInCodeEmpty = "Введите код 2FA."
+    static let signInEngineNotReady = "Движок ещё не запущен. Подождите пару секунд и попробуйте снова."
+    static let engineNotResponding = "Движок не отвечает. Нажмите «Повторить», чтобы перезапустить его."
     static let signInInProgress = "Вход…"
     static let searchPlaceholder = "Поиск"
     static let filterAll = "Все"
@@ -56,6 +58,12 @@ enum Strings {
 
     static func installSelected(_ count: Int) -> String { "Установить выбранные (\(count))" }
     static func importedFromImazing(_ count: Int) -> String { "Импортировано \(count) приложений из iMazing." }
+    static func importedPartial(_ imported: Int, failed: Int) -> String {
+        "Импортировано \(imported) приложений из iMazing, не удалось \(failed). Подробности — в диагностике."
+    }
+    static func importFailed(_ failed: Int) -> String {
+        "Не удалось импортировать \(failed) приложений из iMazing. Подробности — в диагностике."
+    }
     static func rowInstalled(_ version: String) -> String { "На iPhone \(version)" }
     static func rowUpdate(installed: String, target: String) -> String { "На iPhone \(installed) → \(target)" }
     static func rowNewer(_ version: String) -> String { "На iPhone новее (\(version))" }

@@ -64,10 +64,21 @@ public actor InstallCoordinator {
                         continue
                     }
                     onUpdate(JobUpdate(rowID: row.id, phase: .downloading(bytesRead: 0, totalBytes: 0, speed: nil)))
-                    let jobId = try await engine.startDownload(
-                        accountId: request.accountID, appId: appId, bundleId: row.bundleID,
-                        appName: row.name, outputDirectory: library.downloadsDirectory)
+                    // POST /api/download не отменяем вместе с задачей: иначе потеряем jobId,
+                    // и движок продолжит качать IPA в фоне. Дожидаемся ответа и, если задача
+                    // уже отменена, отменяем полученную задачу движка ниже.
+                    let downloadEngine = self.engine
+                    let accountID = request.accountID
+                    let bundleID = row.bundleID
+                    let appName = row.name
+                    let outputDirectory = library.downloadsDirectory
+                    let jobId = try await Task.detached {
+                        try await downloadEngine.startDownload(
+                            accountId: accountID, appId: appId, bundleId: bundleID,
+                            appName: appName, outputDirectory: outputDirectory)
+                    }.value
                     downloadJobId = jobId
+                    try Task.checkCancellation()
                     let outputPath = try await waitForDownload(jobId: jobId, rowID: row.id, onUpdate: onUpdate)
                     let tempURL = URL(fileURLWithPath: outputPath)
                     guard FileManager.default.fileExists(atPath: tempURL.path) else {
@@ -102,6 +113,7 @@ public actor InstallCoordinator {
             } catch is CancellationError {
                 if let downloadJobId {
                     await cancelDownloadDetached(downloadJobId)
+                    cleanupDownloads()
                 }
                 onUpdate(JobUpdate(rowID: row.id, phase: .cancelled))
                 summary.cancelled += 1
@@ -112,6 +124,7 @@ public actor InstallCoordinator {
             } catch let error as EngineError {
                 if let downloadJobId {
                     await cancelDownloadDetached(downloadJobId)
+                    cleanupDownloads()
                 }
                 onUpdate(JobUpdate(rowID: row.id, phase: .failed(
                     message: ErrorText.downloadMessage(for: error.message, appName: row.name), log: error.message)))
@@ -119,6 +132,7 @@ public actor InstallCoordinator {
             } catch {
                 if let downloadJobId {
                     await cancelDownloadDetached(downloadJobId)
+                    cleanupDownloads()
                 }
                 onUpdate(JobUpdate(rowID: row.id, phase: .failed(
                     message: "Не удалось установить приложение. Подробности — в логе.",
@@ -156,6 +170,15 @@ public actor InstallCoordinator {
         await Task.detached {
             try? await engine.cancelDownload(jobId: jobId)
         }.value
+    }
+
+    /// После отмены или ошибки скачивания убираем частичные файлы из Library/.downloads.
+    private func cleanupDownloads() {
+        let directory = library.downloadsDirectory
+        guard let items = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for item in items {
+            try? FileManager.default.removeItem(at: item)
+        }
     }
 }
 
