@@ -30,21 +30,24 @@ public enum ProcessError: Error, Equatable {
 }
 
 public protocol ProcessRunning: Sendable {
+    /// `onLine` вызывается последовательно (не параллельно из stdout и stderr).
     func run(executable: URL, arguments: [String], timeout: TimeInterval?,
              onLine: (@Sendable (ProcessLine) -> Void)?) async throws -> ProcessResult
 }
 
 public struct ProcessRunner: ProcessRunning {
     private let maxCapturedBytes: Int
+    private let maxLineBytes: Int
 
-    public init(maxCapturedBytes: Int = 512 * 1024) {
+    public init(maxCapturedBytes: Int = 512 * 1024, maxLineBytes: Int = 256 * 1024) {
         self.maxCapturedBytes = maxCapturedBytes
+        self.maxLineBytes = max(maxLineBytes, 1)
     }
 
     public func run(executable: URL, arguments: [String], timeout: TimeInterval?,
                     onLine: (@Sendable (ProcessLine) -> Void)?) async throws -> ProcessResult {
         let execution = ProcessExecution(executable: executable, arguments: arguments, timeout: timeout,
-                                         maxCapturedBytes: maxCapturedBytes, onLine: onLine)
+                                         maxCapturedBytes: maxCapturedBytes, maxLineBytes: maxLineBytes, onLine: onLine)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ProcessResult, Error>) in
                 execution.start(continuation: continuation)
@@ -60,9 +63,11 @@ private final class ProcessExecution: @unchecked Sendable {
     private let arguments: [String]
     private let timeout: TimeInterval?
     private let maxCapturedBytes: Int
+    private let maxLineBytes: Int
     private let onLine: (@Sendable (ProcessLine) -> Void)?
     private let process = Process()
     private let lock = NSLock()
+    private let emitLock = NSLock()
     private let stdoutPipe = Pipe()
     private let stderrPipe = Pipe()
     private var continuation: CheckedContinuation<ProcessResult, Error>?
@@ -75,11 +80,12 @@ private final class ProcessExecution: @unchecked Sendable {
     private var stderrPending = Data()
 
     init(executable: URL, arguments: [String], timeout: TimeInterval?, maxCapturedBytes: Int,
-         onLine: (@Sendable (ProcessLine) -> Void)?) {
+         maxLineBytes: Int, onLine: (@Sendable (ProcessLine) -> Void)?) {
         self.executable = executable
         self.arguments = arguments
         self.timeout = timeout
         self.maxCapturedBytes = maxCapturedBytes
+        self.maxLineBytes = maxLineBytes
         self.onLine = onLine
         process.executableURL = executable
         process.arguments = arguments
@@ -188,10 +194,11 @@ private final class ProcessExecution: @unchecked Sendable {
 
     private func terminate() {
         process.terminate()
-        let pid = process.processIdentifier
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
-            if kill(pid, 0) == 0 {
-                kill(pid, SIGKILL)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { [self] in
+            // Проверяем именно наш Process, а не kill(pid, 0): PID может успеть
+            // переиспользоваться другим процессом.
+            if process.isRunning {
+                kill(process.processIdentifier, SIGKILL)
             }
         }
     }
@@ -242,6 +249,13 @@ private final class ProcessExecution: @unchecked Sendable {
         if lineStart > pending.startIndex {
             pending.removeSubrange(pending.startIndex..<lineStart)
         }
+        // Очень длинная строка без перевода строки не должна копить память бесконечно:
+        // отдаём её кусками по maxLineBytes.
+        while pending.count > maxLineBytes {
+            let end = pending.index(pending.startIndex, offsetBy: maxLineBytes)
+            lines.append(String(decoding: pending[pending.startIndex..<end], as: UTF8.self))
+            pending.removeSubrange(pending.startIndex..<end)
+        }
     }
 
     private func flushPending(stream: ProcessLine.Stream) {
@@ -265,6 +279,8 @@ private final class ProcessExecution: @unchecked Sendable {
 
     private func emit(_ lines: [String], stream: ProcessLine.Stream) {
         guard let onLine else { return }
+        emitLock.lock()
+        defer { emitLock.unlock() }
         for text in lines where !text.isEmpty {
             onLine(ProcessLine(stream: stream, text: text))
         }

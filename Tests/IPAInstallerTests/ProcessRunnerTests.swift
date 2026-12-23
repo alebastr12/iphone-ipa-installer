@@ -55,3 +55,14 @@ final class LockedLines: @unchecked Sendable {
     #expect(r.exitCode == 0)
     #expect(r.stdout.count <= 120)
 }
+
+@Test func longLineWithoutNewlineIsSplitToMaxLineBytes() async throws {
+    let lines = LockedLines()
+    let r = try await ProcessRunner(maxCapturedBytes: 100, maxLineBytes: 100).run(
+        executable: URL(fileURLWithPath: "/bin/sh"),
+        arguments: ["-c", "printf '%0200d' 0"], timeout: 5, onLine: { lines.append($0) })
+    #expect(r.exitCode == 0)
+    let texts = lines.snapshot().map(\.text)
+    #expect(texts.joined() == String(repeating: "0", count: 200))
+    #expect(texts.allSatisfy { $0.count <= 100 })
+}

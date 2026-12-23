@@ -92,7 +92,12 @@ public struct DeviceService: DeviceServiceProtocol {
             let CFBundleShortVersionString: String?
             let CFBundleDisplayName: String?
         }
-        let rows = (try? JSONDecoder().decode([Row].self, from: Data(result.stdout.utf8))) ?? []
+        let rows: [Row]
+        do {
+            rows = try JSONDecoder().decode([Row].self, from: Data(result.stdout.utf8))
+        } catch {
+            throw DeviceListError(message: "Не удалось разобрать список приложений на iPhone.")
+        }
         return rows.compactMap { row in
             guard let bundleID = row.CFBundleIdentifier, !bundleID.isEmpty,
                   let version = row.CFBundleShortVersionString, !version.isEmpty else { return nil }
@@ -156,7 +161,22 @@ private final class LogCollector: @unchecked Sendable {
         defer { lock.unlock() }
         guard totalBytes < limitBytes else { return }
         let remaining = limitBytes - totalBytes
-        let text = line.count > remaining ? String(line.prefix(remaining)) : line
+        var text = line
+        if text.utf8.count > remaining {
+            // Обрезаем по границе символа, укладываясь в remaining байт UTF-8.
+            var bytes = 0
+            var cut = text.startIndex
+            var index = text.startIndex
+            while index < text.endIndex {
+                let next = text.index(after: index)
+                let charBytes = text[index..<next].utf8.count
+                if bytes + charBytes > remaining { break }
+                bytes += charBytes
+                cut = next
+                index = next
+            }
+            text = String(text[..<cut])
+        }
         lines.append(text)
         totalBytes += text.utf8.count + 1
     }

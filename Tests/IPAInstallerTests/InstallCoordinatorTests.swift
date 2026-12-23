@@ -74,12 +74,15 @@ actor FakeDevice: DeviceServiceProtocol {
     var installed: [Call] = []
     var errorToThrow: DeviceInstallError?
     var linesToEmit: [String] = []
+    private var hangInstall = false
     func setLines(_ lines: [String]) { linesToEmit = lines }
     func setError(_ error: DeviceInstallError?) { errorToThrow = error }
+    func configureHangingInstall() { hangInstall = true }
 
     func installedApps(udid: String) async throws -> [InstalledApp] { [] }
     func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?, onLine: (@Sendable (String) -> Void)?) async throws -> String {
         installed.append(Call(udid: udid, ipaURL: ipaURL, sinfURLs: sinfURLs, metadataURL: metadataURL))
+        if hangInstall { try await Task.sleep(for: .seconds(5)) }
         for line in linesToEmit { onLine?(line) }
         if let errorToThrow { throw errorToThrow }
         return "Install: Complete"
@@ -217,5 +220,27 @@ actor FakeDevice: DeviceServiceProtocol {
     #expect(await engine.cancelled == ["job_1"])
     let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: store.downloadsDirectory.path)) ?? []
     #expect(leftovers.isEmpty)
+    #expect(updates.snapshot().last?.phase == .cancelled)
+}
+
+
+@Test func cancellationDuringInstallMarksCancelled() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("coord-\(UUID().uuidString)")
+    let store = LibraryStore(root: root)
+    let src = root.appendingPathComponent("src.ipa")
+    try makeIPA(at: src, bundleID: "ru.nspk.sbpay", name: "СБПэй", version: "1.11.8", build: "248", executable: "SBPay")
+    let meta = try await IPAMetadataReader.read(ipaURL: src)
+    let entry = try await store.importIPA(source: src, metadata: meta, appID: 1574648369, accountID: nil, dsid: nil, sinfFiles: [], metadataFile: nil, iconData: nil, sourceKind: "imazing")
+    let row = AppRow(id: "app:1574648369", appId: 1574648369, bundleID: "ru.nspk.sbpay", name: "СБПэй", targetVersion: "1.11.8", installedVersion: nil,
+                     state: .inLibrary(version: "1.11.8"), isInActivePurchases: true, isHiddenPurchase: false, purchase: nil, library: entry)
+    let engine = FakeEngine(); let device = FakeDevice(); await device.configureHangingInstall()
+    let coord = InstallCoordinator(engine: engine, device: device, library: store, pollInterval: .milliseconds(10))
+    let updates = UpdateCollector()
+    let task = Task { await coord.run(requests: [.init(row: row, accountID: "acc", deviceUDID: "U1")], onUpdate: { updates.append($0) }) }
+    try await Task.sleep(for: .milliseconds(100))
+    task.cancel()
+    let summary = await task.value
+    #expect(summary.cancelled == 1)
+    #expect(summary.failed == 0)
     #expect(updates.snapshot().last?.phase == .cancelled)
 }
