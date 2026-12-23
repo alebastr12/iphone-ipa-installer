@@ -193,7 +193,7 @@ Sources/IPAInstallerCore/   модели, ProcessRunner, чтение IPA, би�
                             движок (запуск + HTTP-клиент), DeviceService, RowBuilder,
                             InstallCoordinator, иконки, диагностика
 Sources/IPAInstaller/       SwiftUI-приложение (AppModel, Strings, Views)
-Tests/IPAInstallerTests/    64 юнит-теста ядра (Swift Testing)
+Tests/IPAInstallerTests/    67 юнит-тестов ядра (Swift Testing)
 Tests/IPAInstallerAppTests/ 5 тестов AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
@@ -201,7 +201,7 @@ docs/superpowers/           дизайн-документ и план реали
 ```
 
 ```bash
-swift test          # 69 тестов
+swift test          # 72 теста
 swift build         # сборка без .app-бандла
 ./scripts/build-app.sh
 ```
