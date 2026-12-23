@@ -199,7 +199,7 @@ actor FakeDevice: DeviceServiceProtocol {
     let summary = await coord.run(requests: [.init(row: row, accountID: "acc", deviceUDID: "U1")], onUpdate: { updates.append($0) })
     #expect(summary == QueueSummary(installed: 0, skipped: 1, failed: 0, cancelled: 0))
     #expect(await engine.started.isEmpty); #expect(await device.installed.isEmpty)
-    #expect(updates.snapshot().contains { $0.phase == .skipped(reason: "на iPhone более новая версия") })
+    #expect(updates.snapshot().contains { $0.phase == .skipped(reason: "на устройстве более новая версия") })
 }
 
 

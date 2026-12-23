@@ -134,11 +134,11 @@ struct AppRowView: View {
     private var stateInfo: (text: String, color: Color) {
         switch row.state {
         case .installed(let installed, _):
-            return (Strings.rowInstalled(installed), .green)
+            return (Strings.rowInstalled(installed, device: model.deviceLabel), .green)
         case .updateAvailable(let installed, let target):
-            return (Strings.rowUpdate(installed: installed, target: target), .orange)
+            return (Strings.rowUpdate(installed: installed, target: target, device: model.deviceLabel), .orange)
         case .newerOnDevice(let installed, _):
-            return (Strings.rowNewer(installed), .purple)
+            return (Strings.rowNewer(installed, device: model.deviceLabel), .purple)
         case .inLibrary:
             return (Strings.rowInLibrary, .blue)
         case .notDownloaded:

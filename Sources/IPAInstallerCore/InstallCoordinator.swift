@@ -57,7 +57,7 @@ public actor InstallCoordinator {
                 summary.skipped += 1
                 continue
             case .newerOnDevice:
-                onUpdate(JobUpdate(rowID: row.id, phase: .skipped(reason: "на iPhone более новая версия")))
+                onUpdate(JobUpdate(rowID: row.id, phase: .skipped(reason: "на устройстве более новая версия")))
                 summary.skipped += 1
                 continue
             case .inLibrary, .notDownloaded, .updateAvailable:

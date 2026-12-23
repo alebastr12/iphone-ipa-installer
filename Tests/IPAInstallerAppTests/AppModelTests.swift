@@ -125,3 +125,17 @@ import Foundation
     #expect(UserDefaults.standard.string(forKey: key) == "ipad-1")
     UserDefaults.standard.removeObject(forKey: key)
 }
+
+
+@MainActor
+@Test func deviceLabelAndRowStringsFollowSelectedDevice() {
+    let model = AppModel()
+    model.device = DeviceInfo(udid: "ipad-1", name: "iPad", productType: "iPad13,4", usb: false, wireless: true, network: true)
+    #expect(model.deviceLabel == "iPad")
+    #expect(Strings.rowInstalled("1.2", device: model.deviceLabel) == "На iPad 1.2")
+    #expect(Strings.rowUpdate(installed: "1.0", target: "2.0", device: model.deviceLabel) == "На iPad 1.0 → 2.0")
+    #expect(Strings.filterNotInstalled(device: model.deviceLabel) == "Не установлено на iPad")
+    model.device = DeviceInfo(udid: "iphone-1", name: "iPhone 16", productType: "iPhone17,3", usb: true)
+    #expect(model.deviceLabel == "iPhone")
+    #expect(Strings.rowNewer("3.0", device: model.deviceLabel) == "На iPhone новее (3.0)")
+}

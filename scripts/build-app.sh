@@ -59,7 +59,14 @@ for f in "$APP"/Contents/Helpers/tools/idevice* "$APP"/Contents/Helpers/tools/ne
     codesign "${SIGN_ARGS[@]}" "$f"
   fi
 done
-codesign "${SIGN_ARGS[@]}" "$APP/Contents/Helpers/ipatool"
+# ipatool подгружает libunicorn из ~/Library/Caches/ipatool (подписана ad-hoc),
+# поэтому hardened runtime требует отключить library validation; JIT-память нужна Unicorn.
+IPATOOL_ENTITLEMENTS="$ROOT/Resources/ipatool.entitlements"
+if [[ -f "$IPATOOL_ENTITLEMENTS" ]]; then
+  codesign "${SIGN_ARGS[@]}" --entitlements "$IPATOOL_ENTITLEMENTS" "$APP/Contents/Helpers/ipatool"
+else
+  codesign "${SIGN_ARGS[@]}" "$APP/Contents/Helpers/ipatool"
+fi
 codesign "${SIGN_ARGS[@]}" "$APP"
 
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then
