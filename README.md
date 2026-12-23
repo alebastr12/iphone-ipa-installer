@@ -76,13 +76,13 @@
 ### Готовая сборка
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.1.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.1.1-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.1.0-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.1.1-arm64.zip`.
 
 ### Сборка из исходников
 
@@ -188,15 +188,15 @@ Sources/IPAInstallerCore/   модели, ProcessRunner, чтение IPA, би�
                             движок (запуск + HTTP-клиент), DeviceService, RowBuilder,
                             InstallCoordinator, иконки, диагностика
 Sources/IPAInstaller/       SwiftUI-приложение (AppModel, Strings, Views)
-Tests/IPAInstallerTests/    45 юнит-тестов ядра (Swift Testing)
-Tests/IPAInstallerAppTests/ 3 теста AppModel
+Tests/IPAInstallerTests/    53 юнит-теста ядра (Swift Testing)
+Tests/IPAInstallerAppTests/ 4 теста AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
 docs/superpowers/           дизайн-документ и план реализации
 ```
 
 ```bash
-swift test          # 48 тестов
+swift test          # 57 тестов
 swift build         # сборка без .app-бандла
 ./scripts/build-app.sh
 ```
