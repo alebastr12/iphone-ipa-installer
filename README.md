@@ -194,7 +194,7 @@ open "build/IPA Installer.app"
 | «iPhone отключён или связь с ним потеряна» | Проверьте кабель/порт, разблокируйте и повторите. |
 | «…возможно, iPhone вошёл в другой Apple ID или IPA повреждён» | Убедитесь, что в App Store на iPhone выполнен вход под тем же Apple ID, которым приложение куплено. |
 | «На iPhone недостаточно свободного места» | Освободите место и повторите. |
-| «Движок не запустился» / «Движок не отвечает» | Нажмите «Повторить». Если не помогает — пересоберите helpers (`./scripts/fetch-helpers.sh`), проверьте `~/Library/Application Support/IPA Installer/` на права записи. |
+| «Движок не запустился» / «Движок не отвечает» | Приложение само повторяет запуск движка; если не помогло — нажмите «Повторить». Если и это не помогает — пересоберите helpers (`./scripts/fetch-helpers.sh`), проверьте `~/Library/Application Support/IPA Installer/` на права записи. |
 | После пересборки/обновления движка просит войти заново | Сессия в Keychain привязана к подписи бинарника движка. Войдите в Apple ID ещё раз (с подписью Developer ID сессия стабильна между запусками и обновлениями). |
 | Приложение не открывается | Если собрано из исходников без Developer ID (ad-hoc): ПКМ по `.app` → «Открыть». Релизная сборка подписана и нотаризована. |
 
@@ -206,7 +206,7 @@ Sources/IPAInstallerCore/   модели, ProcessRunner, чтение IPA, би�
                             движок (запуск + HTTP-клиент), DeviceService, RowBuilder,
                             InstallCoordinator, иконки, диагностика
 Sources/IPAInstaller/       SwiftUI-приложение (AppModel, Strings, Views)
-Tests/IPAInstallerTests/    74 юнит-теста ядра (Swift Testing)
+Tests/IPAInstallerTests/    75 юнит-тестов ядра (Swift Testing)
 Tests/IPAInstallerAppTests/ 10 тестов AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
@@ -215,7 +215,7 @@ docs/superpowers/           дизайн-документ и план реали
 ```
 
 ```bash
-swift test          # 84 теста
+swift test          # 85 тестов
 swift build         # сборка без .app-бандла
 ./scripts/build-app.sh
 ```

@@ -103,6 +103,7 @@ final class AppModel {
     @ObservationIgnored private var queueTask: Task<Void, Never>?
     @ObservationIgnored private var queueRowIDs: [String] = []
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
+    @ObservationIgnored private var statusRetryTask: Task<Void, Never>?
     @ObservationIgnored private var iconsTask: Task<Void, Never>?
     @ObservationIgnored private var iconAttempted = Set<String>()
     @ObservationIgnored private var didStart = false
@@ -311,9 +312,16 @@ final class AppModel {
         guard let engine, let store else { return }
         do {
             status = try await engine.status()
-        } catch {
-            noteEngineFailure(error)
+        } catch is CancellationError {
             return
+        } catch {
+            // Сервер движка уже отвечает (проверено по `/`), а `/api/status` может
+            // подвиснуть на чтении Keychain/обновлении токена. Не валим экран движка:
+            // покажем баннер и повторим запрос статуса в фоне.
+            let message = "Не удалось получить данные аккаунта: \(error.localizedDescription)"
+            bannerMessage = message
+            bannerIsError = true
+            recordError(message)
         }
         library = (try? await store.load()) ?? [:]
 
@@ -978,6 +986,29 @@ final class AppModel {
                 try? await Task.sleep(for: .seconds(3))
                 guard let self, !Task.isCancelled else { return }
                 await self.refreshDevices()
+                self.scheduleStatusRetryIfNeeded()
+            }
+        }
+    }
+
+    /// Если при старте `/api/status` не ответил вовремя, повторяем запрос в фоне,
+    /// не блокируя опрос устройств.
+    private func scheduleStatusRetryIfNeeded() {
+        guard status == nil, statusRetryTask == nil, let engine else { return }
+        statusRetryTask = Task { [weak self] in
+            guard let self else { return }
+            let fresh = try? await engine.status()
+            self.statusRetryTask = nil
+            guard let fresh else { return }
+            self.status = fresh
+            if self.isSignedIn {
+                await self.refreshPurchases(refresh: false)
+            } else {
+                self.rebuildRows()
+            }
+            if self.bannerIsError, self.bannerMessage?.hasPrefix("Не удалось получить данные аккаунта") == true {
+                self.bannerMessage = nil
+                self.bannerIsError = false
             }
         }
     }
