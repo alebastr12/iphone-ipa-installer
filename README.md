@@ -103,20 +103,8 @@ open "build/IPA Installer.app"
 Приложение можно перетащить в «Программы» (`/Applications`). Сборка занимает пару минут и
 не требует Homebrew.
 
-### Релизная сборка (Developer ID + нотаризация)
-
-Для распространения без предупреждений Gatekeeper нужен платный аккаунт Apple Developer
-Program и заранее созданный профиль `notarytool` (`xcrun notarytool store-credentials`):
-
-```bash
-SIGN_IDENTITY="Developer ID Application: Ваше Имя (TEAMID)" \
-NOTARY_PROFILE="имя-профиля" \
-./scripts/build-app.sh
-```
-
-Скрипт подпишет helper'ы и `.app` с hardened runtime, отправит на нотаризацию, пришьёт
-ticket (`stapler`) и соберёт `build/IPAInstaller.zip`. Без `SIGN_IDENTITY` используется
-ad-hoc подпись для локального запуска.
+Для сборки подписанного и нотаризованного релиза (Developer ID + notarytool) см.
+[`docs/BUILDING.md`](docs/BUILDING.md).
 
 ## Использование
 
@@ -197,6 +185,7 @@ Tests/IPAInstallerTests/    67 юнит-тестов ядра (Swift Testing)
 Tests/IPAInstallerAppTests/ 5 тестов AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
+docs/BUILDING.md            сборка и выпуск релиза (Developer ID, нотаризация)
 docs/superpowers/           дизайн-документ и план реализации
 ```
 
