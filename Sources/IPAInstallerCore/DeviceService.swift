@@ -1,0 +1,169 @@
+import Foundation
+
+public struct InstallProgressParser: Sendable {
+    public private(set) var sawComplete = false
+
+    public init() {}
+
+    public mutating func consume(line: String) -> (progress: Double, stage: String)? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == "Install: Complete" {
+            sawComplete = true
+            return (1.0, "Complete")
+        }
+        guard trimmed.hasPrefix("Install:"), trimmed.hasSuffix("%)"), let open = trimmed.lastIndex(of: "(") else {
+            return nil
+        }
+        let stageStart = trimmed.index(trimmed.startIndex, offsetBy: "Install:".count)
+        guard stageStart <= open else { return nil }
+        let stage = trimmed[stageStart..<open].trimmingCharacters(in: .whitespaces)
+        let numberStart = trimmed.index(after: open)
+        let numberEnd = trimmed.index(trimmed.endIndex, offsetBy: -2)
+        guard numberStart < numberEnd, let percent = Int(trimmed[numberStart..<numberEnd]) else {
+            return nil
+        }
+        return (Double(percent) / 100.0, stage)
+    }
+}
+
+public struct DeviceInstallError: Error, Equatable, LocalizedError, Sendable {
+    public let message: String
+    public let log: String
+
+    public init(message: String, log: String) {
+        self.message = message
+        self.log = log
+    }
+
+    public var errorDescription: String? { message }
+}
+
+public struct DeviceListError: Error, Equatable, LocalizedError, Sendable {
+    public let message: String
+
+    public init(message: String) {
+        self.message = message
+    }
+
+    public var errorDescription: String? { message }
+}
+
+public protocol DeviceServiceProtocol: Sendable {
+    func installedApps(udid: String) async throws -> [InstalledApp]
+    func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?,
+                 onLine: (@Sendable (String) -> Void)?) async throws -> String
+}
+
+public struct DeviceService: DeviceServiceProtocol {
+    private let runner: any ProcessRunning
+    private let toolsDirectory: URL
+
+    public init(runner: any ProcessRunning, toolsDirectory: URL) {
+        self.runner = runner
+        self.toolsDirectory = toolsDirectory
+    }
+
+    private var installerURL: URL {
+        toolsDirectory.appendingPathComponent("ideviceinstaller")
+    }
+
+    public func installedApps(udid: String) async throws -> [InstalledApp] {
+        let arguments = [
+            "-u", udid, "--json",
+            "-a", "CFBundleIdentifier",
+            "-a", "CFBundleShortVersionString",
+            "-a", "CFBundleDisplayName",
+            "list", "--user",
+        ]
+        let result: ProcessResult
+        do {
+            result = try await runner.run(executable: installerURL, arguments: arguments, timeout: 30, onLine: nil)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw DeviceListError(message: ErrorText.installedListMessage(for: "\(error)"))
+        }
+        guard result.exitCode == 0 else {
+            let raw = combinedOutput(result)
+            throw DeviceListError(message: ErrorText.installedListMessage(for: raw))
+        }
+        struct Row: Decodable {
+            let CFBundleIdentifier: String?
+            let CFBundleShortVersionString: String?
+            let CFBundleDisplayName: String?
+        }
+        let rows = (try? JSONDecoder().decode([Row].self, from: Data(result.stdout.utf8))) ?? []
+        return rows.compactMap { row in
+            guard let bundleID = row.CFBundleIdentifier, !bundleID.isEmpty,
+                  let version = row.CFBundleShortVersionString, !version.isEmpty else { return nil }
+            return InstalledApp(bundleID: bundleID, version: version, displayName: row.CFBundleDisplayName)
+        }
+    }
+
+    public func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?,
+                        onLine: (@Sendable (String) -> Void)?) async throws -> String {
+        let candidates: [URL?] = sinfURLs.isEmpty ? [nil] : sinfURLs.map { Optional($0) }
+        var lastLog = ""
+
+        for (index, sinf) in candidates.enumerated() {
+            var arguments = ["-u", udid, "install"]
+            if let sinf { arguments += ["-s", sinf.path] }
+            if let metadataURL { arguments += ["-m", metadataURL.path] }
+            arguments.append(ipaURL.path)
+
+            let collector = LogCollector()
+            let result: ProcessResult
+            do {
+                result = try await runner.run(executable: installerURL, arguments: arguments, timeout: nil, onLine: { line in
+                    collector.add(line.text)
+                    onLine?(line.text)
+                })
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                let log = collector.text()
+                let raw = log.isEmpty ? "\(error)" : log
+                if index < candidates.count - 1 {
+                    lastLog = raw
+                    continue
+                }
+                throw DeviceInstallError(message: ErrorText.installMessage(for: raw), log: raw)
+            }
+
+            let log = collector.text()
+            if result.exitCode == 0 {
+                return log.isEmpty ? result.stdout : log
+            }
+            lastLog = log.isEmpty ? combinedOutput(result) : log
+            if index < candidates.count - 1 { continue }
+        }
+        throw DeviceInstallError(message: ErrorText.installMessage(for: lastLog), log: lastLog)
+    }
+
+    private func combinedOutput(_ result: ProcessResult) -> String {
+        [result.stdout, result.stderr].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}
+
+private final class LogCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
+    private var totalBytes = 0
+    private let limitBytes = 64 * 1024
+
+    func add(_ line: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard totalBytes < limitBytes else { return }
+        let remaining = limitBytes - totalBytes
+        let text = line.count > remaining ? String(line.prefix(remaining)) : line
+        lines.append(text)
+        totalBytes += text.utf8.count + 1
+    }
+
+    func text() -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        return lines.joined(separator: "\n")
+    }
+}

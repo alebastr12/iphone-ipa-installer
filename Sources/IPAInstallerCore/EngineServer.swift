@@ -1,0 +1,189 @@
+import Foundation
+import Darwin
+
+public final class EngineServer: @unchecked Sendable {
+    private let helpersDirectory: URL
+    private let lock = NSLock()
+    private var process: Process?
+    private var outputBuffer = Data()
+    private var baseURL: URL?
+
+    public init(helpersDirectory: URL) {
+        self.helpersDirectory = helpersDirectory
+    }
+
+    public static func launchArguments(port: Int) -> [String] {
+        ["gui", "--no-browser", "--host", "127.0.0.1", "--port", String(port)]
+    }
+
+    public static func freePort() throws -> Int {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw EngineError(message: "Не удалось подобрать свободный порт")
+        }
+        defer { close(fd) }
+
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = 0
+        address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+
+        let bindResult = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
+                bind(fd, sockaddrPointer, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bindResult == 0 else {
+            throw EngineError(message: "Не удалось подобрать свободный порт")
+        }
+
+        var bound = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let nameResult = withUnsafeMutablePointer(to: &bound) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
+                getsockname(fd, sockaddrPointer, &length)
+            }
+        }
+        guard nameResult == 0 else {
+            throw EngineError(message: "Не удалось подобрать свободный порт")
+        }
+        return Int(UInt16(bigEndian: bound.sin_port))
+    }
+
+    public static func staleEnginePIDs(helpersDirectory: URL) -> [Int32] {
+        let marker = helpersDirectory.appendingPathComponent("ipatool").path
+        let pgrep = Process()
+        pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        pgrep.arguments = ["-f", marker + " gui"]
+        let pipe = Pipe()
+        pgrep.standardOutput = pipe
+        pgrep.standardError = FileHandle.nullDevice
+        do {
+            try pgrep.run()
+        } catch {
+            return []
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        pgrep.waitUntilExit()
+        let text = String(decoding: data, as: UTF8.self)
+        return text.split(whereSeparator: \.isNewline).compactMap { line in
+            Int32(line.trimmingCharacters(in: .whitespaces))
+        }.filter { $0 > 0 }
+    }
+
+    public static func terminateStaleEngines(helpersDirectory: URL) {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        for pid in staleEnginePIDs(helpersDirectory: helpersDirectory) where pid != ownPID {
+            kill(pid, SIGTERM)
+        }
+    }
+
+    public func start() async throws -> URL {
+        let engineURL = helpersDirectory.appendingPathComponent("ipatool")
+        guard FileManager.default.isExecutableFile(atPath: engineURL.path) else {
+            throw EngineError(message: "Движок не найден: \(engineURL.path). Запустите scripts/fetch-helpers.sh и пересоберите приложение.")
+        }
+        // Если прошлый экземпляр приложения был убит без нормального завершения,
+        // его движок мог остаться работать и делить состояние/Keychain.
+        Self.terminateStaleEngines(helpersDirectory: helpersDirectory)
+        let port = try Self.freePort()
+        let proc = Process()
+        proc.executableURL = engineURL
+        proc.arguments = Self.launchArguments(port: port)
+        proc.currentDirectoryURL = helpersDirectory
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = pipe
+
+        lock.withLock {
+            outputBuffer = Data()
+            process = proc
+            baseURL = nil
+        }
+
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { return }
+            self?.appendOutput(data)
+        }
+
+        do {
+            try proc.run()
+        } catch {
+            lock.withLock { process = nil }
+            throw EngineError(message: "Не удалось запустить движок: \(error.localizedDescription)")
+        }
+
+        guard let base = URL(string: "http://127.0.0.1:\(port)") else {
+            stop()
+            throw EngineError(message: "Некорректный адрес движка")
+        }
+
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if !proc.isRunning {
+                let tail = capturedTail()
+                stop()
+                throw EngineError(message: "Движок завершился при запуске: \(tail)")
+            }
+            if await probe(baseURL: base) {
+                lock.withLock { baseURL = base }
+                return base
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        let tail = capturedTail()
+        stop()
+        throw EngineError(message: "Движок не запустился за 10 секунд: \(tail)")
+    }
+
+    public func stop() {
+        lock.lock()
+        let proc = process
+        process = nil
+        baseURL = nil
+        lock.unlock()
+        guard let proc else { return }
+        if proc.isRunning {
+            proc.terminate()
+            var waited = 0
+            while proc.isRunning && waited < 40 {
+                usleep(50_000)
+                waited += 1
+            }
+            if proc.isRunning {
+                kill(proc.processIdentifier, SIGKILL)
+            }
+        }
+    }
+
+    private func probe(baseURL: URL) async -> Bool {
+        var request = URLRequest(url: baseURL.appendingPathComponent("api/status"))
+        request.httpMethod = "GET"
+        request.timeoutInterval = 1
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            return (response as? HTTPURLResponse)?.statusCode == 200
+        } catch {
+            return false
+        }
+    }
+
+    private func appendOutput(_ data: Data) {
+        lock.lock()
+        outputBuffer.append(data)
+        if outputBuffer.count > 65_536 {
+            outputBuffer = outputBuffer.suffix(65_536)
+        }
+        lock.unlock()
+    }
+
+    private func capturedTail() -> String {
+        lock.lock()
+        let data = outputBuffer
+        lock.unlock()
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "(нет вывода)" : String(text.suffix(1500))
+    }
+}

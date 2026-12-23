@@ -1,0 +1,130 @@
+import Foundation
+
+public struct EngineAccount: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let email: String
+    public let name: String?
+    public let storefront: String?
+    public let dsid: String?
+    public let authenticated: Bool
+    public let active: Bool?
+}
+
+public struct PurchaseItem: Codable, Equatable, Sendable {
+    public let appId: Int64
+    public let bundleId: String?
+    public let name: String
+    public let version: String?
+    public let purchaseDate: String?
+    public let platforms: [String]?
+    public let hiddenFromStorefront: Bool?
+}
+
+public struct DeviceInfo: Codable, Equatable, Identifiable, Sendable {
+    public let udid: String
+    public let name: String
+    public let productVersion: String?
+    public let productType: String?
+    public let paired: Bool?
+    public let usb: Bool?
+    public let wireless: Bool?
+
+    public var id: String { udid }
+}
+
+public struct InstalledApp: Equatable, Sendable {
+    public let bundleID: String
+    public let version: String
+    public let displayName: String?
+
+    public init(bundleID: String, version: String, displayName: String?) {
+        self.bundleID = bundleID
+        self.version = version
+        self.displayName = displayName
+    }
+}
+
+public struct LibraryEntry: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { bundleID }
+    public var bundleID: String
+    public var appID: Int64?
+    public var name: String
+    public var version: String
+    public var build: String
+    public var executable: String
+    public var minimumOS: String?
+    public var fileName: String
+    public var size: Int64
+    public var mtime: Double
+    public var iconFile: String?
+    public var accountID: String?
+    public var dsid: String?
+    public var sinfFiles: [String]
+    public var metadataFile: String?
+    public var hasEmbeddedSinf: Bool
+    public var source: String
+    public var addedAt: Double
+}
+
+public enum RowState: Equatable, Sendable {
+    case installed(installed: String, target: String?)
+    case updateAvailable(installed: String, target: String)
+    case newerOnDevice(installed: String, target: String)
+    case inLibrary(version: String)
+    case notDownloaded(target: String?)
+}
+
+public struct AppRow: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let appId: Int64?
+    public var bundleID: String?
+    public var name: String
+    public var targetVersion: String?
+    public var installedVersion: String?
+    public var state: RowState
+    public var isInActivePurchases: Bool
+    public var isHiddenPurchase: Bool
+    public var purchase: PurchaseItem?
+    public var library: LibraryEntry?
+
+    /// Приложение удалено из App Store (скрыто из витрины) либо есть только в локальной
+    /// библиотеке и отсутствует в покупках активного Apple ID.
+    public var isRemovedFromStore: Bool {
+        if let purchase { return purchase.hiddenFromStorefront == true }
+        return !isInActivePurchases
+    }
+}
+
+public enum JobPhase: Equatable, Sendable {
+    case queued
+    case downloading(bytesRead: Int64, totalBytes: Int64, speed: String?)
+    case installing(progress: Double, stage: String?)
+    case done
+    case skipped(reason: String)
+    case failed(message: String, log: String)
+    case cancelled
+}
+
+public struct JobUpdate: Equatable, Sendable {
+    public let rowID: String
+    public let phase: JobPhase
+
+    public init(rowID: String, phase: JobPhase) {
+        self.rowID = rowID
+        self.phase = phase
+    }
+}
+
+public struct QueueSummary: Equatable, Sendable {
+    public var installed: Int
+    public var skipped: Int
+    public var failed: Int
+    public var cancelled: Int
+
+    public init(installed: Int = 0, skipped: Int = 0, failed: Int = 0, cancelled: Int = 0) {
+        self.installed = installed
+        self.skipped = skipped
+        self.failed = failed
+        self.cancelled = cancelled
+    }
+}

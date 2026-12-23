@@ -1,0 +1,142 @@
+import Foundation
+import IPAInstallerCore
+
+enum Strings {
+    static let appName = "IPA Installer"
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+    }
+
+    static let startingEngine = "Запуск движка…"
+    static let engineFailedTitle = "Движок не запустился"
+    static let retry = "Повторить"
+    static let noDevice = "iPhone не подключён"
+    static let noDeviceHint = "Подключите кабелем, разблокируйте и нажмите «Доверять»"
+    static let refresh = "Обновить"
+    static let signIn = "Войти в Apple ID"
+    static let signInShort = "Войти"
+    static let confirm = "Подтвердить"
+    static let cancel = "Отмена"
+    static let close = "Закрыть"
+    static let signOut = "Выйти"
+    static let refreshPurchases = "Обновить список покупок"
+    static let appleIDField = "Apple ID (email)"
+    static let passwordField = "Пароль"
+    static let codeField = "Код 2FA (6 цифр)"
+    static let signInHint = "Код из приложения или СМС"
+    static let signInEmptyFields = "Введите Apple ID и пароль."
+    static let signInCodeEmpty = "Введите код 2FA."
+    static let signInEngineNotReady = "Движок ещё не запущен. Подождите пару секунд и попробуйте снова."
+    static let engineNotResponding = "Движок не отвечает. Нажмите «Повторить», чтобы перезапустить его."
+    static let signInInProgress = "Вход…"
+    static let searchPlaceholder = "Поиск"
+    static let filterAll = "Все"
+    static let filterRemoved = "Удалённые из App Store"
+    static let selectAll = "Выбрать все"
+    static let clearSelection = "Снять выбор"
+    static let stop = "Остановить"
+    static let log = "Лог"
+    static let about = "О программе"
+    static let copyDiagnostics = "Скопировать диагностику"
+    static let copied = "Скопировано"
+    static let signInBanner = "Войдите в Apple ID, чтобы увидеть все покупки и скачивать приложения."
+    static let refreshingPurchases = "Обновляю список покупок…"
+    static let onboardingTitle = "Приложения для iPhone"
+    static let onboardingSubtitle = "Войдите в Apple ID — приложение покажет ваши покупки (включая удалённые из App Store), скачает нужные IPA и установит их на подключённый iPhone."
+    static let emptyLibrary = "В библиотеке пока нет приложений. Войдите в Apple ID — появятся ваши покупки."
+    static let nothingFound = "Ничего не найдено."
+    static let signInRequiredForDownload = "Войдите в Apple ID, чтобы скачивать приложения."
+    static let orphanNote = "Нет в покупках этого Apple ID"
+    static let disclaimer = "Неофициальное приложение, не связано с Apple. Используйте только для приложений, купленных вашим Apple ID."
+    static let licensesNote = "Лицензии и исходники: THIRD-PARTY-NOTICES.md в бандле приложения."
+    static let logTitlePrefix = "Лог: "
+    static let rowInLibrary = "В библиотеке"
+    static let rowNotDownloaded = "Не скачано"
+    static let install = "Установить"
+    static let update = "Обновить"
+    static let purchasedAt = "Покупка: "
+
+    static func installSelected(_ count: Int) -> String { "Установить выбранные (\(count))" }
+    static func importedFromImazing(_ count: Int) -> String { "Импортировано \(count) приложений из iMazing." }
+    static func importedPartial(_ imported: Int, failed: Int) -> String {
+        "Импортировано \(imported) приложений из iMazing, не удалось \(failed). Подробности — в диагностике."
+    }
+    static func importFailed(_ failed: Int) -> String {
+        "Не удалось импортировать \(failed) приложений из iMazing. Подробности — в диагностике."
+    }
+    static func rowInstalled(_ version: String) -> String { "На iPhone \(version)" }
+    static func rowUpdate(installed: String, target: String) -> String { "На iPhone \(installed) → \(target)" }
+    static func rowNewer(_ version: String) -> String { "На iPhone новее (\(version))" }
+    static func skipped(_ reason: String) -> String { "Пропущено: \(reason)" }
+
+    static func summary(_ summary: QueueSummary) -> String {
+        var parts = ["установлено \(summary.installed)"]
+        if summary.skipped > 0 { parts.append("пропущено \(summary.skipped)") }
+        if summary.failed > 0 { parts.append("ошибок \(summary.failed)") }
+        if summary.cancelled > 0 { parts.append("отменено \(summary.cancelled)") }
+        return "Готово: " + parts.joined(separator: ", ")
+    }
+
+    static func stageShort(_ phase: JobPhase) -> String {
+        switch phase {
+        case .queued:
+            return "в очереди"
+        case .downloading(let read, let total, _):
+            if total > 0 { return "скачивание \(Int((Double(read) / Double(total) * 100).rounded()))%" }
+            return read > 0 ? "скачивание \(byteText(read))" : "скачивание"
+        case .installing(let progress, let stage):
+            let pct = Int((progress * 100).rounded())
+            if let stage, !stage.isEmpty { return "\(stageName(stage)) \(pct)%" }
+            return "установка \(pct)%"
+        case .done:
+            return "готово"
+        case .skipped(let reason):
+            return "пропущено: \(reason)"
+        case .failed:
+            return "ошибка"
+        case .cancelled:
+            return "отменено"
+        }
+    }
+
+    static func stageName(_ raw: String) -> String {
+        switch raw {
+        case "CreatingStagingDirectory": return "подготовка"
+        case "ExtractingPackage": return "распаковка"
+        case "InspectingPackage": return "проверка"
+        case "PreflightingApplication": return "подготовка"
+        case "VerifyingApplication": return "проверка подписи"
+        case "CreatingContainer": return "создание контейнера"
+        case "InstallingApplication": return "установка"
+        case "PostflightingApplication": return "завершение"
+        case "SandboxingApplication": return "настройка"
+        case "GeneratingApplicationMap": return "финализация"
+        case "InstallComplete", "Complete": return "завершение"
+        default: return "установка"
+        }
+    }
+
+    static func phaseText(_ phase: JobPhase) -> String {
+        switch phase {
+        case .queued:
+            return "В очереди"
+        case .downloading(let read, let total, _):
+            if total > 0 { return String(format: "Скачивание… %.0f%%", Double(read) / Double(total) * 100) }
+            return read > 0 ? "Скачивание… \(byteText(read))" : "Скачивание…"
+        case .installing(let progress, _):
+            return "Установка… \(Int((progress * 100).rounded()))%"
+        case .done:
+            return "Готово"
+        case .skipped(let reason):
+            return "Пропущено: \(reason)"
+        case .failed:
+            return "Ошибка"
+        case .cancelled:
+            return "Отменено"
+        }
+    }
+
+    static func byteText(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}
