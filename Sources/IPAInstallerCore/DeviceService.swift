@@ -100,7 +100,7 @@ public struct DeviceService: DeviceServiceProtocol {
         do {
             rows = try JSONDecoder().decode([Row].self, from: Data(result.stdout.utf8))
         } catch {
-            throw DeviceListError(message: "Не удалось разобрать список приложений на iPhone.")
+            throw DeviceListError(message: "Не удалось разобрать список приложений на устройстве.")
         }
         return rows.compactMap { row in
             guard let bundleID = row.CFBundleIdentifier, !bundleID.isEmpty,

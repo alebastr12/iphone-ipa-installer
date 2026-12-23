@@ -105,17 +105,22 @@ actor StubRunner: ProcessRunning {
 }
 
 @Test func installErrorMapperHandlesDisconnectsAndDoesNotMisclassifyVerification() {
-    #expect(ErrorText.installMessage(for: "ERROR: Could not connect to lockdownd: Invalid argument").contains("отключён"))
-    #expect(ErrorText.installMessage(for: "Could not communicate with device").contains("отключён"))
-    #expect(ErrorText.installMessage(for: "Install failed: connection reset by peer").contains("отключён"))
+    #expect(ErrorText.installMessage(for: "ERROR: Could not connect to lockdownd: Invalid argument").contains("отключено"))
+    #expect(ErrorText.installMessage(for: "Could not communicate with device").contains("отключено"))
+    #expect(ErrorText.installMessage(for: "Install failed: connection reset by peer").contains("отключено"))
     #expect(ErrorText.installMessage(for: "ApplicationVerificationFailed: sinf not found").contains("Apple ID"))
     #expect(ErrorText.installMessage(for: "ERROR: Could not find device (not found)").contains("не найден"))
 }
 
-@Test func installedAppsThrowsOnInvalidJson() async throws {
+@Test func installedAppsThrowsOnInvalidJsonWithNeutralMessage() async throws {
     let runner = StubRunner(results: [.init(exitCode: 0, stdout: "not json", stderr: "")])
     let svc = DeviceService(runner: runner, toolsDirectory: URL(fileURLWithPath: "/tools"))
-    await #expect(throws: DeviceListError.self) { _ = try await svc.installedApps(udid: "U1") }
+    do {
+        _ = try await svc.installedApps(udid: "U1")
+        Issue.record("expected DeviceListError")
+    } catch let error as DeviceListError {
+        #expect(error.message == "Не удалось разобрать список приложений на устройстве.")
+    }
 }
 
 @Test func installLogIsCappedByBytesForCyrillicLines() async throws {
@@ -151,6 +156,27 @@ actor StubRunner: ProcessRunning {
     let message = ErrorText.installMessage(for: "Could not connect to lockdownd: Mux error (-8)", network: true)
     #expect(message.contains("Wi-Fi"))
     #expect(message.contains("кабель"))
-    #expect(ErrorText.installMessage(for: "Could not connect to lockdownd", network: false).contains("отключён"))
+    #expect(ErrorText.installMessage(for: "Could not connect to lockdownd", network: false).contains("отключено"))
+    #expect(!ErrorText.installMessage(for: "Could not connect to lockdownd", network: false).contains("iPhone"))
+    #expect(!ErrorText.installedListMessage(for: "Could not connect to lockdownd: Mux error", network: true).contains("iPhone"))
     #expect(ErrorText.installedListMessage(for: "Could not connect to lockdownd: Mux error", network: true).contains("Wi-Fi"))
+}
+
+
+@Test func connectionClassifierAndNeutralErrorMessages() {
+    #expect(ErrorText.isConnectionFailure("Could not connect to lockdownd: Mux error (-8)"))
+    #expect(ErrorText.isConnectionFailure("connection reset by peer"))
+    #expect(!ErrorText.isConnectionFailure("device locked"))
+    let messages = [
+        ErrorText.installMessage(for: "verification failed", network: false),
+        ErrorText.installMessage(for: "locked", network: false),
+        ErrorText.installMessage(for: "Could not connect to lockdownd", network: true),
+        ErrorText.installMessage(for: "not found", network: false),
+        ErrorText.installMessage(for: "no space", network: false),
+        ErrorText.installMessage(for: "trust denied", network: false),
+        ErrorText.installedListMessage(for: "not found", network: false),
+    ]
+    for message in messages {
+        #expect(!message.contains("iPhone"))
+    }
 }

@@ -257,7 +257,7 @@ struct ContentView: View {
                 ForEach(model.signedInAccounts) { account in
                     Button {
                         guard model.hasMultipleAccounts else { return }
-                        model.accountFilter = model.accountFilter == account.id ? nil : account.id
+                        model.setAccountFilter(model.accountFilter == account.id ? nil : account.id)
                     } label: {
                         if model.hasMultipleAccounts && model.accountFilter == account.id {
                             Label(account.email, systemImage: "checkmark")
@@ -453,7 +453,7 @@ struct ContentView: View {
                 if model.hasMultipleAccounts {
                     Menu {
                         Button {
-                            model.accountFilter = nil
+                            model.setAccountFilter(nil)
                         } label: {
                             if model.accountFilter == nil {
                                 Label(Strings.filterAllAccounts, systemImage: "checkmark")
@@ -463,7 +463,7 @@ struct ContentView: View {
                         }
                         ForEach(model.signedInAccounts) { account in
                             Button {
-                                model.accountFilter = account.id
+                                model.setAccountFilter(account.id)
                             } label: {
                                 if model.accountFilter == account.id {
                                     Label(account.email, systemImage: "checkmark")
@@ -610,6 +610,13 @@ struct ContentView: View {
                                 .foregroundStyle(summary.failed > 0 ? .orange : .green)
                             Text(Strings.summary(summary)).font(.callout)
                             Spacer()
+                            if model.canRetryFailed {
+                                Button(Strings.retryFailed(model.failedRowIDs.count)) {
+                                    model.retryFailed()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
                             Button {
                                 model.queueSummary = nil
                             } label: {

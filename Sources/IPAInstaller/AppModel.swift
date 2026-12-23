@@ -45,6 +45,7 @@ extension EngineStatus {
 @Observable
 final class AppModel {
     static let selectedDeviceDefaultsKey = "selectedDeviceUDID"
+    nonisolated static let accountFilterDefaultsKey = "selectedAccountID"
 
     enum EngineState: Equatable {
         case starting
@@ -243,14 +244,18 @@ final class AppModel {
     }
 
     var diagnosticsText: String {
-        Diagnostics.text(
+        let unicornRoot = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Caches/ipatool/unicorn", isDirectory: true)
+        return Diagnostics.text(
             appVersion: Strings.appVersion,
             engineVersion: status?.version,
             helpersDirectory: helpersDirectory,
             device: device,
             installedCount: device == nil ? nil : installedVersions.count,
             lastErrors: lastErrors,
-            deviceToolsVersion: deviceToolsVersion)
+            deviceToolsVersion: deviceToolsVersion,
+            unicornCache: Diagnostics.unicornCacheSummary(root: unicornRoot),
+            accountsCount: signedInAccounts.count)
     }
 
     private var metaFileURL: URL {
@@ -392,6 +397,19 @@ final class AppModel {
         }
     }
 
+    func setAccountFilter(_ id: String?) {
+        accountFilter = id
+        Self.persistAccountFilter(id)
+    }
+
+    private nonisolated static func persistAccountFilter(_ id: String?) {
+        if let id {
+            UserDefaults.standard.set(id, forKey: accountFilterDefaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: accountFilterDefaultsKey)
+        }
+    }
+
     func selectDevice(_ info: DeviceInfo) async {
         guard !isQueueRunning, device?.udid != info.udid else { return }
         device = info
@@ -495,8 +513,22 @@ final class AppModel {
         let built = RowBuilder.build(accounts: accounts, library: library, installed: installedVersions, isSignedIn: isSignedIn)
         rows = built
         selectedIDs.formIntersection(Set(built.map(\.id)))
-        if let filter = accountFilter, !signedInAccounts.contains(where: { $0.id == filter }) {
-            accountFilter = nil
+        if hasMultipleAccounts {
+            if let filter = accountFilter, !signedInAccounts.contains(where: { $0.id == filter }) {
+                setAccountFilter(nil)
+            }
+            if accountFilter == nil, let saved = UserDefaults.standard.string(forKey: Self.accountFilterDefaultsKey) {
+                if signedInAccounts.contains(where: { $0.id == saved }) {
+                    accountFilter = saved
+                } else {
+                    Self.persistAccountFilter(nil)
+                }
+            }
+        } else {
+            if accountFilter != nil { accountFilter = nil }
+            if UserDefaults.standard.string(forKey: Self.accountFilterDefaultsKey) != nil {
+                Self.persistAccountFilter(nil)
+            }
         }
         scheduleIconFetchIfNeeded()
     }
@@ -696,7 +728,7 @@ final class AppModel {
             try await engine.revoke(accountId: accountID)
             status = try? await engine.status()
             purchasesByAccount.removeValue(forKey: accountID)
-            if accountFilter == accountID { accountFilter = nil }
+            if accountFilter == accountID { setAccountFilter(nil) }
             if signedInAccounts.isEmpty {
                 lastPurchasesRefresh = nil
             }
@@ -841,6 +873,25 @@ final class AppModel {
     func installSingle(_ row: AppRow) {
         guard !isQueueRunning, device != nil else { return }
         startQueue(rows: [row])
+    }
+
+    var failedRowIDs: [String] {
+        rows.compactMap { row in
+            if case .failed? = jobPhases[row.id] { return row.id }
+            return nil
+        }
+    }
+
+    var canRetryFailed: Bool {
+        !isQueueRunning && device != nil && !failedRowIDs.isEmpty
+    }
+
+    func retryFailed() {
+        guard canRetryFailed else { return }
+        let ids = Set(failedRowIDs)
+        let failedRows = rows.filter { ids.contains($0.id) }
+        guard !failedRows.isEmpty else { return }
+        startQueue(rows: failedRows)
     }
 
     private func startQueue(rows selected: [AppRow]) {

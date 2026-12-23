@@ -25,3 +25,35 @@ import Testing
                                 lastErrors: [], deviceToolsVersion: "ideviceinstaller 1.2.0")
     #expect(text.contains("ideviceinstaller 1.2.0"))
 }
+
+@Test func diagnosticsShowsTransportBatteryAccountsAndUnicorn() {
+    let device = DeviceInfo(udid: "U1", name: "iPad", productVersion: "27.2", productType: "iPad13,4",
+                            paired: true, usb: false, wireless: true, network: true, batteryPercent: 30)
+    let text = Diagnostics.text(appVersion: "0.5.0", engineVersion: "2.8.1b-webGUI",
+                                helpersDirectory: URL(fileURLWithPath: "/h"), device: device, installedCount: 5,
+                                lastErrors: [], unicornCache: "v2.1.4 · libunicorn 2.0 МБ", accountsCount: 2)
+    #expect(text.contains("Wi-Fi"))
+    #expect(text.contains("30%"))
+    #expect(text.contains("Приложений на устройстве: 5"))
+    #expect(!text.contains("на iPhone"))
+    #expect(text.contains("Кэш Unicorn: v2.1.4 · libunicorn 2.0 МБ"))
+    #expect(text.contains("Аккаунтов Apple ID: 2"))
+}
+
+@Test func unicornCacheSummaryReadsVersionAndLibrary() throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("unicorn-\(UUID().uuidString)")
+    let root = base.appendingPathComponent("unicorn")
+    let dir = root.appendingPathComponent("2.1.4/abc123")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data(count: 2 * 1024 * 1024).write(to: dir.appendingPathComponent("libunicorn.2.dylib"))
+    let summary = Diagnostics.unicornCacheSummary(root: root)
+    #expect(summary?.contains("2.1.4") == true)
+    #expect(summary?.contains("libunicorn") == true)
+    #expect(summary?.contains("МБ") == true)
+
+    let empty = base.appendingPathComponent("empty")
+    try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+    #expect(Diagnostics.unicornCacheSummary(root: empty) == nil)
+    #expect(Diagnostics.unicornCacheSummary(root: base.appendingPathComponent("missing")) == nil)
+    try? FileManager.default.removeItem(at: base)
+}

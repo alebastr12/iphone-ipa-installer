@@ -73,16 +73,19 @@ actor FakeDevice: DeviceServiceProtocol {
     struct Call: Equatable, Sendable { let udid: String; let ipaURL: URL; let sinfURLs: [URL]; let metadataURL: URL?; let transport: DeviceTransport }
     var installed: [Call] = []
     var errorToThrow: DeviceInstallError?
+    var errorsToThrowInOrder: [DeviceInstallError] = []
     var linesToEmit: [String] = []
     private var hangInstall = false
     func setLines(_ lines: [String]) { linesToEmit = lines }
     func setError(_ error: DeviceInstallError?) { errorToThrow = error }
+    func queueErrors(_ errors: [DeviceInstallError]) { errorsToThrowInOrder = errors }
     func configureHangingInstall() { hangInstall = true }
 
     func installedApps(udid: String, transport: DeviceTransport) async throws -> [InstalledApp] { [] }
     func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?, transport: DeviceTransport, onLine: (@Sendable (String) -> Void)?) async throws -> String {
         installed.append(Call(udid: udid, ipaURL: ipaURL, sinfURLs: sinfURLs, metadataURL: metadataURL, transport: transport))
         if hangInstall { try await Task.sleep(for: .seconds(5)) }
+        if !errorsToThrowInOrder.isEmpty { throw errorsToThrowInOrder.removeFirst() }
         for line in linesToEmit { onLine?(line) }
         if let errorToThrow { throw errorToThrow }
         return "Install: Complete"
@@ -271,4 +274,54 @@ actor FakeDevice: DeviceServiceProtocol {
     let entries = try await store.load()
     #expect(entries["ru.avito.app"]?.version == "200.5")
     #expect(updates.snapshot().last?.phase == .done)
+}
+
+
+private func makeInstalledRow(bundleID: String, name: String, version: String, store: LibraryStore, root: URL) async throws -> AppRow {
+    let src = root.appendingPathComponent("src-\(UUID().uuidString).ipa")
+    try makeIPA(at: src, bundleID: bundleID, name: name, version: version, build: "1", executable: "App")
+    let meta = try await IPAMetadataReader.read(ipaURL: src)
+    let entry = try await store.importIPA(source: src, metadata: meta, appID: 1574648369, accountID: nil, dsid: nil, sinfFiles: [], metadataFile: nil, iconData: nil, sourceKind: "imazing")
+    return AppRow(id: "app:1574648369", appId: 1574648369, bundleID: bundleID, name: name, targetVersion: version, installedVersion: nil,
+                  state: .inLibrary(version: version), isInActivePurchases: true, isHiddenPurchase: false, purchase: nil, library: entry)
+}
+
+@Test func networkInstallRetriesOnceAfterConnectionFailure() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("coord-\(UUID().uuidString)")
+    let store = LibraryStore(root: root)
+    let row = try await makeInstalledRow(bundleID: "ru.nspk.sbpay", name: "СБПэй", version: "1.11.8", store: store, root: root)
+    let device = FakeDevice()
+    await device.queueErrors([DeviceInstallError(message: "conn", log: "Could not connect to lockdownd: Mux error (-8)")])
+    let coord = InstallCoordinator(engine: FakeEngine(), device: device, library: store, pollInterval: .milliseconds(10))
+    let updates = UpdateCollector()
+    let summary = await coord.run(requests: [.init(row: row, accountID: "acc", deviceUDID: "U1", transport: .network)],
+                                  onUpdate: { updates.append($0) })
+    #expect(summary == QueueSummary(installed: 1, skipped: 0, failed: 0, cancelled: 0))
+    #expect(await device.installed.count == 2)
+    #expect(updates.snapshot().contains { $0.phase == .installing(progress: 0, stage: "повтор после обрыва связи") })
+    #expect(updates.snapshot().last?.phase == .done)
+}
+
+@Test func usbInstallDoesNotRetryConnectionFailure() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("coord-\(UUID().uuidString)")
+    let store = LibraryStore(root: root)
+    let row = try await makeInstalledRow(bundleID: "ru.nspk.sbpay", name: "СБПэй", version: "1.11.8", store: store, root: root)
+    let device = FakeDevice()
+    await device.queueErrors([DeviceInstallError(message: "conn", log: "Could not connect to lockdownd: Mux error (-8)")])
+    let coord = InstallCoordinator(engine: FakeEngine(), device: device, library: store, pollInterval: .milliseconds(10))
+    let summary = await coord.run(requests: [.init(row: row, accountID: "acc", deviceUDID: "U1", transport: .usb)], onUpdate: { _ in })
+    #expect(summary == QueueSummary(installed: 0, skipped: 0, failed: 1, cancelled: 0))
+    #expect(await device.installed.count == 1)
+}
+
+@Test func networkInstallDoesNotRetryNonConnectionFailure() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("coord-\(UUID().uuidString)")
+    let store = LibraryStore(root: root)
+    let row = try await makeInstalledRow(bundleID: "ru.nspk.sbpay", name: "СБПэй", version: "1.11.8", store: store, root: root)
+    let device = FakeDevice()
+    await device.queueErrors([DeviceInstallError(message: "locked", log: "device locked")])
+    let coord = InstallCoordinator(engine: FakeEngine(), device: device, library: store, pollInterval: .milliseconds(10))
+    let summary = await coord.run(requests: [.init(row: row, accountID: "acc", deviceUDID: "U1", transport: .network)], onUpdate: { _ in })
+    #expect(summary == QueueSummary(installed: 0, skipped: 0, failed: 1, cancelled: 0))
+    #expect(await device.installed.count == 1)
 }
