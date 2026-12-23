@@ -111,3 +111,26 @@ private let sampleReleaseJSON = #"""
     #expect(!fm.fileExists(atPath: src.path))
     #expect(try String(contentsOf: opened, encoding: .utf8).contains("IPA Installer.app"))
 }
+
+@Test func parseLatestReleaseFromRedirectURLBuildsAssetURLs() throws {
+    let final = URL(string: "https://github.com/alebastr12/iphone-ipa-installer/releases/tag/v0.2.1")!
+    let release = try UpdateService.parseLatestRelease(finalURL: final)
+    #expect(release.version == "0.2.1")
+    #expect(release.tagName == "v0.2.1")
+    #expect(release.pageURL == final)
+    #expect(release.archiveURL.absoluteString == "https://github.com/alebastr12/iphone-ipa-installer/releases/download/v0.2.1/IPAInstaller-0.2.1-arm64.zip")
+    #expect(release.checksumURL?.absoluteString == "https://github.com/alebastr12/iphone-ipa-installer/releases/download/v0.2.1/IPAInstaller-0.2.1-arm64.zip.sha256")
+}
+
+@Test func parseLatestReleaseFromRedirectURLRejectsWrongPath() {
+    #expect(throws: UpdateError.self) {
+        try UpdateService.parseLatestRelease(finalURL: URL(string: "https://github.com/alebastr12/iphone-ipa-installer/releases")!)
+    }
+    #expect(throws: UpdateError.self) {
+        try UpdateService.parseLatestRelease(finalURL: URL(string: "https://github.com/alebastr12/iphone-ipa-installer/releases/tag/")!)
+    }
+}
+
+@Test func httpStatusErrorHasReadableMessage() {
+    #expect(UpdateError.httpStatus(403).errorDescription?.contains("403") == true)
+}
