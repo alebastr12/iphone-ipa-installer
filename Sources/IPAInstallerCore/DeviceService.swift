@@ -49,9 +49,9 @@ public struct DeviceListError: Error, Equatable, LocalizedError, Sendable {
 }
 
 public protocol DeviceServiceProtocol: Sendable {
-    func installedApps(udid: String) async throws -> [InstalledApp]
+    func installedApps(udid: String, transport: DeviceTransport) async throws -> [InstalledApp]
     func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?,
-                 onLine: (@Sendable (String) -> Void)?) async throws -> String
+                 transport: DeviceTransport, onLine: (@Sendable (String) -> Void)?) async throws -> String
 }
 
 public struct DeviceService: DeviceServiceProtocol {
@@ -67,9 +67,13 @@ public struct DeviceService: DeviceServiceProtocol {
         toolsDirectory.appendingPathComponent("ideviceinstaller")
     }
 
-    public func installedApps(udid: String) async throws -> [InstalledApp] {
-        let arguments = [
-            "-u", udid, "--json",
+    private func deviceArguments(udid: String, transport: DeviceTransport) -> [String] {
+        transport == .network ? ["-n", "-u", udid] : ["-u", udid]
+    }
+
+    public func installedApps(udid: String, transport: DeviceTransport = .usb) async throws -> [InstalledApp] {
+        let arguments = deviceArguments(udid: udid, transport: transport) + [
+            "--json",
             "-a", "CFBundleIdentifier",
             "-a", "CFBundleShortVersionString",
             "-a", "CFBundleDisplayName",
@@ -81,11 +85,11 @@ public struct DeviceService: DeviceServiceProtocol {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw DeviceListError(message: ErrorText.installedListMessage(for: "\(error)"))
+            throw DeviceListError(message: ErrorText.installedListMessage(for: "\(error)", network: transport == .network))
         }
         guard result.exitCode == 0 else {
             let raw = combinedOutput(result)
-            throw DeviceListError(message: ErrorText.installedListMessage(for: raw))
+            throw DeviceListError(message: ErrorText.installedListMessage(for: raw, network: transport == .network))
         }
         struct Row: Decodable {
             let CFBundleIdentifier: String?
@@ -106,12 +110,13 @@ public struct DeviceService: DeviceServiceProtocol {
     }
 
     public func install(udid: String, ipaURL: URL, sinfURLs: [URL], metadataURL: URL?,
+                        transport: DeviceTransport = .usb,
                         onLine: (@Sendable (String) -> Void)?) async throws -> String {
         let candidates: [URL?] = sinfURLs.isEmpty ? [nil] : sinfURLs.map { Optional($0) }
         var lastLog = ""
 
         for (index, sinf) in candidates.enumerated() {
-            var arguments = ["-u", udid, "install"]
+            var arguments = deviceArguments(udid: udid, transport: transport) + ["install"]
             if let sinf { arguments += ["-s", sinf.path] }
             if let metadataURL { arguments += ["-m", metadataURL.path] }
             arguments.append(ipaURL.path)
@@ -132,7 +137,7 @@ public struct DeviceService: DeviceServiceProtocol {
                     lastLog = raw
                     continue
                 }
-                throw DeviceInstallError(message: ErrorText.installMessage(for: raw), log: raw)
+                throw DeviceInstallError(message: ErrorText.installMessage(for: raw, network: transport == .network), log: raw)
             }
 
             let log = collector.text()
@@ -142,7 +147,7 @@ public struct DeviceService: DeviceServiceProtocol {
             lastLog = log.isEmpty ? combinedOutput(result) : log
             if index < candidates.count - 1 { continue }
         }
-        throw DeviceInstallError(message: ErrorText.installMessage(for: lastLog), log: lastLog)
+        throw DeviceInstallError(message: ErrorText.installMessage(for: lastLog, network: transport == .network), log: lastLog)
     }
 
     private func combinedOutput(_ result: ProcessResult) -> String {

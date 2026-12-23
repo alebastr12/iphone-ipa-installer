@@ -20,6 +20,11 @@ public struct PurchaseItem: Codable, Equatable, Sendable {
     public let hiddenFromStorefront: Bool?
 }
 
+public enum DeviceTransport: String, Equatable, Sendable {
+    case usb
+    case network
+}
+
 public struct DeviceInfo: Codable, Equatable, Identifiable, Sendable {
     public let udid: String
     public let name: String
@@ -28,12 +33,13 @@ public struct DeviceInfo: Codable, Equatable, Identifiable, Sendable {
     public let paired: Bool?
     public let usb: Bool?
     public let wireless: Bool?
+    public let network: Bool?
     public let batteryPercent: Int?
     public let onPower: Bool?
 
     public init(udid: String, name: String, productVersion: String? = nil, productType: String? = nil,
                 paired: Bool? = nil, usb: Bool? = nil, wireless: Bool? = nil,
-                batteryPercent: Int? = nil, onPower: Bool? = nil) {
+                network: Bool? = nil, batteryPercent: Int? = nil, onPower: Bool? = nil) {
         self.udid = udid
         self.name = name
         self.productVersion = productVersion
@@ -41,11 +47,19 @@ public struct DeviceInfo: Codable, Equatable, Identifiable, Sendable {
         self.paired = paired
         self.usb = usb
         self.wireless = wireless
+        self.network = network
         self.batteryPercent = batteryPercent
         self.onPower = onPower
     }
 
     public var id: String { udid }
+
+    /// USB предпочтительнее, если устройство видно и по кабелю; иначе — сеть (Wi-Fi).
+    public var transport: DeviceTransport {
+        if usb == true { return .usb }
+        if network == true || wireless == true { return .network }
+        return .usb
+    }
 }
 
 public struct InstalledApp: Equatable, Sendable {
@@ -102,12 +116,22 @@ public struct AppRow: Equatable, Identifiable, Sendable {
     public var isHiddenPurchase: Bool
     public var purchase: PurchaseItem?
     public var library: LibraryEntry?
+    public var accountID: String? = nil
+    public var accountEmail: String? = nil
 
     /// Приложение удалено из App Store (скрыто из витрины) либо есть только в локальной
     /// библиотеке и отсутствует в покупках активного Apple ID.
     public var isRemovedFromStore: Bool {
         if let purchase { return purchase.hiddenFromStorefront == true }
         return !isInActivePurchases
+    }
+
+    /// В библиотеке лежит IPA старее, чем последняя версия в App Store (по списку покупок).
+    public var libraryIsOutdated: Bool {
+        guard let purchase, let library else { return false }
+        let latest = purchase.version?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !latest.isEmpty else { return false }
+        return Version.compare(library.version, latest) == .orderedAscending
     }
 }
 

@@ -1,6 +1,98 @@
 import Foundation
 
+public struct AccountPurchases: Equatable, Sendable {
+    public let accountID: String
+    public let email: String
+    public let purchases: [PurchaseItem]
+
+    public init(accountID: String, email: String, purchases: [PurchaseItem]) {
+        self.accountID = accountID
+        self.email = email
+        self.purchases = purchases
+    }
+}
+
 public enum RowBuilder {
+    /// Объединённый список для нескольких Apple ID: ключ строки — (accountID, appId),
+    /// одинаковые appId из разных аккаунтов показываются один раз (побеждает первый аккаунт).
+    public static func build(accounts: [AccountPurchases], library: [String: LibraryEntry],
+                             installed: [String: String], isSignedIn: Bool) -> [AppRow] {
+        let activeAccounts = isSignedIn ? accounts : []
+
+        var libraryByAppID: [Int64: LibraryEntry] = [:]
+        for entry in library.values.sorted(by: { $0.bundleID < $1.bundleID }) {
+            if let appID = entry.appID, libraryByAppID[appID] == nil {
+                libraryByAppID[appID] = entry
+            }
+        }
+
+        var seenAppIDs = Set<Int64>()
+        var matchedLibraryIDs = Set<String>()
+        var rows: [AppRow] = []
+
+        for account in activeAccounts {
+            for purchase in account.purchases where isIPhoneCompatible(purchase) && isApplicationPurchase(purchase) {
+                if seenAppIDs.contains(purchase.appId) { continue }
+                seenAppIDs.insert(purchase.appId)
+
+                let purchaseBundleID = normalized(purchase.bundleId)
+                let purchaseVersion = normalized(purchase.version)
+                var entry: LibraryEntry?
+                if let byAppID = libraryByAppID[purchase.appId] {
+                    entry = byAppID
+                } else if let bundleID = purchaseBundleID, let byBundle = library[bundleID] {
+                    entry = byBundle
+                }
+                if let entry { matchedLibraryIDs.insert(entry.bundleID) }
+
+                let bundleID = purchaseBundleID ?? entry?.bundleID
+                let target = entry?.version ?? purchaseVersion
+                let installedVersion = bundleID.flatMap { installed[$0] }
+                let state = makeState(installedVersion: installedVersion, targetVersion: target, entry: entry)
+
+                rows.append(AppRow(
+                    id: "app:\(account.accountID):\(purchase.appId)",
+                    appId: purchase.appId,
+                    bundleID: bundleID,
+                    name: purchase.name,
+                    targetVersion: target,
+                    installedVersion: installedVersion,
+                    state: state,
+                    isInActivePurchases: true,
+                    isHiddenPurchase: purchase.hiddenFromStorefront == true,
+                    purchase: purchase,
+                    library: entry,
+                    accountID: account.accountID,
+                    accountEmail: account.email
+                ))
+            }
+        }
+
+        for entry in library.values.sorted(by: { $0.bundleID < $1.bundleID }) where !matchedLibraryIDs.contains(entry.bundleID) {
+            let installedVersion = installed[entry.bundleID]
+            let state = makeState(installedVersion: installedVersion, targetVersion: entry.version, entry: entry)
+            rows.append(AppRow(
+                id: "lib:\(entry.bundleID)",
+                appId: entry.appID,
+                bundleID: entry.bundleID,
+                name: entry.name,
+                targetVersion: entry.version,
+                installedVersion: installedVersion,
+                state: state,
+                isInActivePurchases: false,
+                isHiddenPurchase: false,
+                purchase: nil,
+                library: entry
+            ))
+        }
+
+        return rows.sorted { lhs, rhs in
+            let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            return lhs.id < rhs.id
+        }
+    }
+
     public static func build(purchases: [PurchaseItem], library: [String: LibraryEntry],
                              installed: [String: String], isSignedIn: Bool) -> [AppRow] {
         let activePurchases = isSignedIn ? purchases : []

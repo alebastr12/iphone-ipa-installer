@@ -25,7 +25,7 @@ public enum ErrorText {
         return "Не удалось скачать «\(appName)»: \(trimmed.isEmpty ? "неизвестная ошибка" : trimmed)"
     }
 
-    public static func installMessage(for raw: String) -> String {
+    public static func installMessage(for raw: String, network: Bool = false) -> String {
         let text = raw.lowercased()
         // Проверку подписи проверяем раньше общего "not found": сообщения вида
         // "sinf not found" или "ApplicationVerificationFailed ... not found" — это не
@@ -38,9 +38,12 @@ public enum ErrorText {
             return "iPhone заблокирован — разблокируйте его и повторите установку."
         }
         if text.contains("could not connect") || text.contains("cannot connect") || text.contains("lockdownd")
-            || text.contains("usbmuxd") || text.contains("not connected") || text.contains("disconnect")
+            || text.contains("usbmuxd") || text.contains("mux error") || text.contains("not connected") || text.contains("disconnect")
             || text.contains("connection reset") || text.contains("connection refused") || text.contains("broken pipe")
             || text.contains("could not communicate") {
+            if network {
+                return "Не удалось подключиться к iPhone по Wi-Fi. Проверьте, что iPhone в той же сети Wi-Fi и включена синхронизация по Wi-Fi (Finder → iPhone → «Показывать в Wi-Fi»), либо подключите кабель."
+            }
             return "iPhone отключён или связь с ним потеряна. Подключите кабель, разблокируйте устройство и повторите."
         }
         if text.contains("no device") || text.contains("not found") || text.contains("device not found") {
@@ -55,8 +58,11 @@ public enum ErrorText {
         return "Не удалось установить приложение. Подробности — в логе."
     }
 
-    public static func installedListMessage(for raw: String) -> String {
+    public static func installedListMessage(for raw: String, network: Bool = false) -> String {
         let text = raw.lowercased()
+        if network, text.contains("mux") || text.contains("lockdownd") || text.contains("could not connect") {
+            return "Не удалось получить список приложений по Wi-Fi. Проверьте синхронизацию по Wi-Fi или подключите кабель."
+        }
         if text.contains("no device") || text.contains("not found") {
             return "iPhone не найден. Подключите кабель, разблокируйте устройство и нажмите «Доверять»."
         }

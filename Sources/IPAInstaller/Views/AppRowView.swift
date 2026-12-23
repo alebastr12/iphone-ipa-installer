@@ -31,12 +31,25 @@ struct AppRowView: View {
                     if let version = row.targetVersion ?? row.installedVersion {
                         Text("v\(version)").font(.caption).foregroundStyle(.secondary)
                     }
+                    if let size = row.library?.size, size > 0 {
+                        Text(Strings.byteText(size)).font(.caption).foregroundStyle(.tertiary)
+                    }
                 }
                 if let bundleID = row.bundleID {
-                    Text(bundleID).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(bundleID).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if model.hasMultipleAccounts, let email = row.accountEmail {
+                            Text("· \(email)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
                 }
                 HStack(spacing: 8) {
                     stateChip
+                    if row.libraryIsOutdated, let library = row.library, let latest = row.purchase?.version {
+                        Text(Strings.libraryOutdatedNote(library.version, latest))
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                     if !row.isInActivePurchases && model.isSignedIn {
                         Text(Strings.orphanNote).font(.caption).foregroundStyle(.secondary)
                     }
@@ -60,6 +73,12 @@ struct AppRowView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(bundleID, forType: .string)
                 }
+            }
+            if row.libraryIsOutdated, let latest = row.purchase?.version {
+                Button(Strings.refreshLibraryAction(latest)) {
+                    Task { await model.refreshLibraryIPA(for: row) }
+                }
+                .disabled(!model.canRefreshLibrary(row))
             }
             if row.library != nil {
                 Button(Strings.contextRevealInFinder) { model.revealInFinder(row) }

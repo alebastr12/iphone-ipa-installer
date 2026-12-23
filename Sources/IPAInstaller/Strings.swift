@@ -32,6 +32,8 @@ enum Strings {
     static let searchPlaceholder = "Поиск"
     static let filterAll = "Все"
     static let filterRemoved = "Удалённые из App Store"
+    static let filterAllAccounts = "Все аккаунты"
+    static let addAccount = "Добавить Apple ID…"
     static let filterAnyState = "Любое состояние"
     static let filterNotInstalled = "Не установлено на iPhone"
     static let filterUpdateAvailable = "Есть обновление"
@@ -79,6 +81,14 @@ enum Strings {
     static let purchasedAt = "Покупка: "
 
     static func installSelected(_ count: Int) -> String { "Установить выбранные (\(count))" }
+    static let libraryRefreshCancelled = "Обновление библиотеки отменено."
+    static func libraryRefreshed(_ name: String, version: String) -> String {
+        version.isEmpty ? "«\(name)» обновлён в библиотеке." : "«\(name)» обновлён в библиотеке до версии \(version)."
+    }
+    static func libraryOutdatedNote(_ libraryVersion: String, _ latest: String) -> String {
+        "В библиотеке v\(libraryVersion) · в App Store v\(latest)"
+    }
+    static func refreshLibraryAction(_ latest: String) -> String { "Скачать свежую версию (\(latest))" }
     static func deleteConfirmMessage(_ name: String) -> String {
         "Файл «\(name)» и его SINF/metadata/иконка будут удалены из библиотеки. Приложения на iPhone это не затронет."
     }
@@ -115,8 +125,13 @@ enum Strings {
         switch phase {
         case .queued:
             return "в очереди"
-        case .downloading(let read, let total, _):
-            if total > 0 { return "скачивание \(Int((Double(read) / Double(total) * 100).rounded()))%" }
+        case .downloading(let read, let total, let speed):
+            if total > 0 {
+                let pct = Int((Double(read) / Double(total) * 100).rounded())
+                var text = "скачивание \(pct)% · \(byteText(read)) / \(byteText(total))"
+                if let speed, !speed.isEmpty { text += " · \(speed)" }
+                return text
+            }
             return read > 0 ? "скачивание \(byteText(read))" : "скачивание"
         case .installing(let progress, let stage):
             let pct = Int((progress * 100).rounded())
@@ -154,8 +169,13 @@ enum Strings {
         switch phase {
         case .queued:
             return "В очереди"
-        case .downloading(let read, let total, _):
-            if total > 0 { return String(format: "Скачивание… %.0f%%", Double(read) / Double(total) * 100) }
+        case .downloading(let read, let total, let speed):
+            if total > 0 {
+                let pct = Int((Double(read) / Double(total) * 100).rounded())
+                var text = "Скачивание… \(pct)% · \(byteText(read)) / \(byteText(total))"
+                if let speed, !speed.isEmpty { text += " · \(speed)" }
+                return text
+            }
             return read > 0 ? "Скачивание… \(byteText(read))" : "Скачивание…"
         case .installing(let progress, _):
             return "Установка… \(Int((progress * 100).rounded()))%"

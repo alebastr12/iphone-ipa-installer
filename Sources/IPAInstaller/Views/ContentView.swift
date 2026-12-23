@@ -205,19 +205,39 @@ struct ContentView: View {
 
     @ViewBuilder
     private var accountView: some View {
-        if model.isSignedIn, let account = model.status?.activeAccount {
+        if model.isSignedIn {
             Menu {
+                ForEach(model.signedInAccounts) { account in
+                    Button {
+                        guard model.hasMultipleAccounts else { return }
+                        model.accountFilter = model.accountFilter == account.id ? nil : account.id
+                    } label: {
+                        if model.hasMultipleAccounts && model.accountFilter == account.id {
+                            Label(account.email, systemImage: "checkmark")
+                        } else {
+                            Text(account.email)
+                        }
+                    }
+                    .disabled(!model.hasMultipleAccounts)
+                }
+                Divider()
+                Button(Strings.addAccount) { model.presentSignIn() }
+                    .disabled(model.isQueueRunning)
                 Button(Strings.refreshPurchases) {
                     Task { await model.refreshPurchases(refresh: true) }
                 }
                 .disabled(model.isRefreshingPurchases || model.isQueueRunning)
                 Divider()
-                Button(Strings.signOut) {
-                    Task { await model.signOut() }
+                Menu(Strings.signOut) {
+                    ForEach(model.signedInAccounts) { account in
+                        Button(account.email) {
+                            Task { await model.signOut(accountID: account.id) }
+                        }
+                    }
                 }
                 .disabled(model.isQueueRunning)
             } label: {
-                Label(account.email, systemImage: "person.crop.circle")
+                Label(accountMenuLabel, systemImage: "person.crop.circle")
             }
             .fixedSize()
         } else {
@@ -225,6 +245,25 @@ struct ContentView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(model.isQueueRunning)
         }
+    }
+
+    private var accountMenuLabel: String {
+        if model.hasMultipleAccounts {
+            if let filter = model.accountFilter,
+               let account = model.signedInAccounts.first(where: { $0.id == filter }) {
+                return account.email
+            }
+            return "\(model.signedInAccounts.count) аккаунта"
+        }
+        return model.status?.activeAccount?.email ?? model.signedInAccounts.first?.email ?? Strings.signIn
+    }
+
+    private var accountFilterLabel: String {
+        if let filter = model.accountFilter,
+           let account = model.signedInAccounts.first(where: { $0.id == filter }) {
+            return account.email
+        }
+        return Strings.filterAllAccounts
     }
 
     @ViewBuilder
@@ -364,6 +403,34 @@ struct ContentView: View {
                 .disabled(model.isQueueRunning)
             }
             HStack(spacing: 8) {
+                if model.hasMultipleAccounts {
+                    Menu {
+                        Button {
+                            model.accountFilter = nil
+                        } label: {
+                            if model.accountFilter == nil {
+                                Label(Strings.filterAllAccounts, systemImage: "checkmark")
+                            } else {
+                                Text(Strings.filterAllAccounts)
+                            }
+                        }
+                        ForEach(model.signedInAccounts) { account in
+                            Button {
+                                model.accountFilter = account.id
+                            } label: {
+                                if model.accountFilter == account.id {
+                                    Label(account.email, systemImage: "checkmark")
+                                } else {
+                                    Text(account.email)
+                                }
+                            }
+                        }
+                    } label: {
+                        Label(accountFilterLabel, systemImage: "person.2")
+                    }
+                    .fixedSize()
+                    .disabled(model.isQueueRunning)
+                }
                 Menu {
                     ForEach(StateFilter.allCases, id: \.self) { filter in
                         Button {

@@ -81,3 +81,35 @@ private func lib(_ bid: String, name: String? = nil, appID: Int64?, version: Str
     let rows = RowBuilder.build(purchases: [nilPlatforms, emptyPlatforms], library: [:], installed: [:], isSignedIn: true)
     #expect(rows.map(\.id).sorted() == ["app:1", "app:2"])
 }
+
+@Test func libraryOutdatedDetection() {
+    let p = PurchaseItem(appId: 10, bundleId: "com.x.app", name: "X", version: "2.0", purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: nil)
+    let old = lib("com.x.app", name: "X", appID: 10, version: "1.0")
+    let fresh = lib("com.x.app", name: "X", appID: 10, version: "2.0")
+    let rowsOld = RowBuilder.build(purchases: [p], library: [old.bundleID: old], installed: [:], isSignedIn: true)
+    #expect(rowsOld[0].libraryIsOutdated)
+    let rowsFresh = RowBuilder.build(purchases: [p], library: [fresh.bundleID: fresh], installed: [:], isSignedIn: true)
+    #expect(!rowsFresh[0].libraryIsOutdated)
+    let onlyLib = RowBuilder.build(purchases: [], library: [old.bundleID: old], installed: [:], isSignedIn: false)
+    #expect(!onlyLib[0].libraryIsOutdated)
+}
+
+@Test func multiAccountRowsCarryAccountAndDedupe() {
+    let a = PurchaseItem(appId: 1, bundleId: "com.a.app", name: "A", version: "1.0", purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: nil)
+    let shared = PurchaseItem(appId: 2, bundleId: "com.s.app", name: "Shared", version: "1.0", purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: nil)
+    let b = PurchaseItem(appId: 3, bundleId: "com.b.app", name: "B", version: "1.0", purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: nil)
+    let orphan = lib("com.orphan.app", name: "Orphan", appID: 9, version: "1.0")
+    let rows = RowBuilder.build(accounts: [
+        AccountPurchases(accountID: "acc1", email: "one@example.com", purchases: [a, shared]),
+        AccountPurchases(accountID: "acc2", email: "two@example.com", purchases: [shared, b]),
+    ], library: [orphan.bundleID: orphan], installed: [:], isSignedIn: true)
+    let byName = Dictionary(uniqueKeysWithValues: rows.map { ($0.name, $0) })
+    #expect(byName["A"]?.id == "app:acc1:1")
+    #expect(byName["A"]?.accountID == "acc1")
+    #expect(byName["A"]?.accountEmail == "one@example.com")
+    #expect(byName["Shared"]?.accountID == "acc1")
+    #expect(byName["B"]?.accountID == "acc2")
+    #expect(rows.filter { $0.name == "Shared" }.count == 1)
+    #expect(byName["Orphan"]?.accountID == nil)
+    #expect(rows.count == 4)
+}
