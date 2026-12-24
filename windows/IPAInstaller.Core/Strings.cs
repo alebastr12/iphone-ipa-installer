@@ -63,6 +63,9 @@ public static class Strings
     public const string UpdateNow = "Обновить";
     public const string UpdateWhatsNew = "Что нового";
     public const string UpdateChecking = "Проверяю обновления…";
+    public const string UpdateInstalling = "Установка обновления и перезапуск…";
+    public const string UpdateVerifying = "Проверка обновления…";
+    public const string UpdateBusyWithQueue = "Дождитесь завершения установки приложений и повторите обновление.";
     public const string SignInRequiredForDownload = "Войдите в Apple ID, чтобы скачивать приложения.";
     public const string OrphanNote = "Нет в покупках этого Apple ID";
     public const string Disclaimer = "Неофициальное приложение, не связано с Apple. Используйте только для приложений, купленных вашим Apple ID.";
@@ -96,6 +99,7 @@ public static class Strings
     public static string DeletedFromLibrary(string name) => $"«{name}» удалён из библиотеки.";
     public static string UpdateAvailable(string version) => $"Доступно обновление {version}";
     public static string UpdateUpToDate(string version) => $"У вас последняя версия ({version}).";
+    public static string UpdateDownloading(int percent) => $"Загрузка обновления… {percent}%";
     public static string ImportedFromImazing(int count) => $"Импортировано {count} приложений из iMazing.";
     public static string ImportedPartial(int imported, int failed) =>
         $"Импортировано {imported} приложений из iMazing, не удалось {failed}. Подробности — в диагностике.";

@@ -155,6 +155,9 @@ public class EngineAndMiscTests
         Assert.NotNull(update);
         Assert.Equal("0.6.0", update!.Version);
         Assert.Equal("https://github.com/alebastr12/iphone-ipa-installer/releases/tag/v0.6.0", update.ReleaseUrl);
+        Assert.Equal("IPAInstaller-Setup-0.6.0-win-x64.exe", update.AssetName);
+        Assert.Equal("https://github.com/alebastr12/iphone-ipa-installer/releases/download/v0.6.0/IPAInstaller-Setup-0.6.0-win-x64.exe", update.InstallerUrl);
+        Assert.Equal("https://github.com/alebastr12/iphone-ipa-installer/releases/download/v0.6.0/IPAInstaller-Setup-0.6.0-win-x64.exe.sha256", update.InstallerChecksumUrl);
         Assert.Null(await service.CheckAsync("0.6.0"));
         Assert.Null(await service.CheckAsync("0.7.0"));
     }
@@ -237,5 +240,88 @@ public class EngineAndMiscTests
         Assert.Equal(new[] { "gui", "--no-browser", "--host", "127.0.0.1", "--port", "5555" }, EngineServer.LaunchArguments(5555));
         Assert.Equal("http://127.0.0.1:5555/", EngineServer.ReadinessProbeUri("http://127.0.0.1:5555").ToString());
         Assert.True(EngineServer.FreePort() > 0);
+    }
+}
+
+
+public class UpdateDownloadTests
+{
+    private sealed class SyncProgress : IProgress<double>
+    {
+        public List<double> Values { get; } = new();
+        public void Report(double value) => Values.Add(value);
+    }
+
+    private static string Sha256Hex(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
+
+    [Fact]
+    public void ExtractSha256FindsHashInChecksumFile()
+    {
+        var hash = new string('a', 64);
+        Assert.Equal(hash, UpdateService.ExtractSha256(hash + "  IPAInstaller-Setup-0.6.0-win-x64.exe\n"));
+        Assert.Equal(new string('b', 64), UpdateService.ExtractSha256("SHA256 (" + new string('b', 64) + ")"));
+        Assert.Null(UpdateService.ExtractSha256("not a hash"));
+        Assert.Null(UpdateService.ExtractSha256(""));
+    }
+
+    [Fact]
+    public async Task DownloadInstallerVerifiesChecksumAndReportsProgress()
+    {
+        using var temp = new TempDir();
+        var payload = System.Text.Encoding.UTF8.GetBytes(new string('x', 200_000));
+        var hash = Sha256Hex(payload);
+        var handler = new FakeHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith(".sha256"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{hash}  IPAInstaller-Setup-0.6.0-win-x64.exe") };
+            if (path.EndsWith(".exe"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        var service = new UpdateService(new HttpClient(handler));
+        var update = new UpdateInfo("0.6.0", "https://example/release",
+            "https://example/releases/download/v0.6.0/IPAInstaller-Setup-0.6.0-win-x64.exe",
+            "https://example/releases/download/v0.6.0/IPAInstaller-Setup-0.6.0-win-x64.exe.sha256",
+            "IPAInstaller-Setup-0.6.0-win-x64.exe");
+        var progress = new SyncProgress();
+        var path = await service.DownloadInstallerAsync(update, Path.Combine(temp.Path, "updates"), progress);
+        Assert.True(File.Exists(path));
+        Assert.Equal(payload, await File.ReadAllBytesAsync(path));
+        Assert.False(File.Exists(path + ".download"));
+        Assert.Contains(1.0, progress.Values);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task DownloadInstallerRejectsChecksumMismatchAndCleansUp()
+    {
+        using var temp = new TempDir();
+        var payload = System.Text.Encoding.UTF8.GetBytes("installer-bytes");
+        var wrongHash = new string('0', 64);
+        var handler = new FakeHttpMessageHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith(".sha256"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent($"{wrongHash}  file.exe") };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(payload) };
+        });
+        var service = new UpdateService(new HttpClient(handler));
+        var updatesDir = Path.Combine(temp.Path, "updates");
+        var update = new UpdateInfo("0.6.0", "https://example/release", "https://example/file.exe", "https://example/file.exe.sha256", "file.exe");
+        var error = await Assert.ThrowsAsync<UpdateException>(() => service.DownloadInstallerAsync(update, updatesDir));
+        Assert.Contains("не совпадает", error.Message);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(updatesDir));
+    }
+
+    [Fact]
+    public async Task DownloadInstallerRejectsInvalidChecksumResponse()
+    {
+        using var temp = new TempDir();
+        var handler = new FakeHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("bad") });
+        var service = new UpdateService(new HttpClient(handler));
+        var update = new UpdateInfo("0.6.0", "https://example/release", "https://example/file.exe", "https://example/file.exe.sha256", "file.exe");
+        var error = await Assert.ThrowsAsync<UpdateException>(() =>
+            service.DownloadInstallerAsync(update, Path.Combine(temp.Path, "updates")));
+        Assert.Contains("контрольную сумму", error.Message);
     }
 }

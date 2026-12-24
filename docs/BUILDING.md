@@ -74,13 +74,16 @@ Windows-клиент написан на C#/.NET 10 (WPF) в `windows/` и со�
 ```
 
 Скрипт проверяет SHA-256 архива движка `ipatool-2.8.1b-webGUI-windows.zip`, прогоняет
-42 теста ядра, публикует self-contained single-file exe (`win-x64`) и кладёт в архив
+46 тестов ядра, публикует self-contained single-file exe (`win-x64`) и кладёт в архив
 `Helpers/ipatool.exe`, `Helpers/tools/`, лицензии и `README-WINDOWS.txt`.
 
 Workflow `.github/workflows/windows.yml` на `windows-latest` прогоняет тесты, собирает
-пакет, проверяет запуск `ipatool.exe --version` / `ideviceinstaller.exe --version` и
-делает smoke-тест упакованного приложения с движком (`IPA Installer.exe --smoke-test-main`).
-По тегу `v*` workflow прикрепляет Windows-архив и `.sha256` к существующему релизу.
+пакет, проверяет запуск `ipatool.exe --version` / `ideviceinstaller.exe --version`,
+делает smoke-тест упакованного приложения с движком (`IPA Installer.exe --smoke-test-main`),
+собирает установщик Inno Setup (`windows/installer/IPAInstaller.iss`) и проверяет его
+тихую установку, запуск установленной копии и удаление. По тегу `v*` workflow прикрепляет
+установщик, zip и `.sha256` к существующему релизу. Локально на macOS установщик Inno Setup
+не собирается — только через CI (`workflow_dispatch` или PR).
 
 Сертификата Authenticode пока нет, поэтому Windows-сборка не подписана и SmartScreen
 может предупреждать при первом запуске. Для публичного релиза без предупреждений нужен
