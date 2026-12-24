@@ -72,8 +72,10 @@
                         CornerRadius="8" Padding="10,7">
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button Content="Открыть релиз" Style="{StaticResource SecondaryButton}"
-                                    Click="UpdateReleaseButton_Click" Margin="8,0,4,0"/>
+                            <Button x:Name="UpdateInstallButton" Content="Обновить" Style="{StaticResource PrimaryButton}"
+                                    Click="UpdateInstallButton_Click" Margin="8,0,4,0"/>
+                            <Button x:Name="UpdateReleaseButton" Content="Открыть релиз" Style="{StaticResource SecondaryButton}"
+                                    Click="UpdateReleaseButton_Click" Margin="0,0,4,0"/>
                             <Button Content="✕" Style="{StaticResource FlatButton}"
                                     Click="UpdateCloseButton_Click" Foreground="{StaticResource TextSecondary}"/>
                         </StackPanel>

@@ -52,6 +52,7 @@ public partial class MainWindow : Window
     private string? _bannerMessage;
     private bool _bannerIsError;
     private UpdateInfo? _updateInfo;
+    private bool _isUpdating;
     private readonly List<string> _lastErrors = new();
     private readonly HashSet<string> _iconAttempted = new();
     private bool _engineReady;
@@ -1230,6 +1231,10 @@ public partial class MainWindow : Window
         if (info != null)
         {
             _updateInfo = info;
+            _isUpdating = false;
+            UpdateInstallButton.IsEnabled = true;
+            UpdateReleaseButton.IsEnabled = true;
+            UpdateInstallButton.Content = Strings.UpdateNow;
             UpdateText.Text = Strings.UpdateAvailable(info.Version);
             UpdateBorder.Visibility = Visibility.Visible;
         }
@@ -1237,6 +1242,69 @@ public partial class MainWindow : Window
         {
             ShowBanner(Strings.UpdateUpToDate(CurrentVersion), false);
         }
+    }
+
+    private async void UpdateInstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updateInfo == null || _isUpdating) return;
+        if (_isQueueRunning)
+        {
+            ShowBanner(Strings.UpdateBusyWithQueue, true);
+            return;
+        }
+        var info = _updateInfo;
+        _isUpdating = true;
+        UpdateInstallButton.IsEnabled = false;
+        UpdateReleaseButton.IsEnabled = false;
+        UpdateText.Text = Strings.UpdateDownloading(0);
+        try
+        {
+            var progress = new Progress<double>(value =>
+            {
+                if (!_isUpdating) return;
+                var percent = (int)Math.Round(Math.Clamp(value, 0, 1) * 100);
+                UpdateText.Text = Strings.UpdateDownloading(percent);
+            });
+            var installerPath = await _updateService.DownloadInstallerAsync(
+                info, Path.Combine(_dataRoot, "Updates"), progress);
+            UpdateText.Text = Strings.UpdateInstalling;
+            LaunchInstallerAndExit(installerPath);
+        }
+        catch (Exception ex)
+        {
+            _isUpdating = false;
+            UpdateInstallButton.IsEnabled = true;
+            UpdateReleaseButton.IsEnabled = true;
+            UpdateText.Text = Strings.UpdateAvailable(info.Version);
+            var message = ex is UpdateException ? ex.Message : $"Не удалось обновить: {ex.Message}";
+            ShowBanner(message, true);
+            RecordError(message);
+        }
+    }
+
+    private void LaunchInstallerAndExit(string installerPath)
+    {
+        try
+        {
+            const string setupArgs = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /AUTOUPDATE=1";
+            var cmdArgs = $"/c ping -n 2 127.0.0.1 >nul & start \"\" \"{installerPath}\" {setupArgs}";
+            Process.Start(new ProcessStartInfo("cmd.exe", cmdArgs)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetDirectoryName(installerPath) ?? _dataRoot,
+            });
+        }
+        catch (Exception ex)
+        {
+            _isUpdating = false;
+            UpdateInstallButton.IsEnabled = true;
+            UpdateReleaseButton.IsEnabled = true;
+            ShowBanner($"Не удалось запустить установщик обновления: {ex.Message}", true);
+            RecordError(ex.Message);
+            return;
+        }
+        Close();
     }
 
     private void UpdateReleaseButton_Click(object sender, RoutedEventArgs e)
@@ -1254,6 +1322,7 @@ public partial class MainWindow : Window
 
     private void UpdateCloseButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isUpdating) return;
         UpdateBorder.Visibility = Visibility.Collapsed;
     }
 

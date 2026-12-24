@@ -108,26 +108,31 @@
 ### Готовая сборка (macOS)
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.5.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.6.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.5.0-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.6.0-arm64.zip`.
 
 ### Готовая сборка (Windows)
 
-В том же релизе — `IPAInstaller-0.5.0-win-x64.zip` (Windows 10/11 x64, ~88 МБ,
-self-contained: .NET устанавливать не нужно):
+В том же релизе — установщик `IPAInstaller-Setup-0.6.0-win-x64.exe` (Windows 10/11 x64,
+ставится для текущего пользователя, .NET не нужен) и портативный
+`IPAInstaller-0.6.0-win-x64.zip` (Windows 10/11 x64, ~88 МБ):
 
 1. Установите iTunes (Apple) или приложение «Apple Devices» из Microsoft Store —
    нужны служба Apple Mobile Device Service и драйверы iPhone/iPad.
-2. Распакуйте архив целиком и запустите `IPA Installer.exe`.
+2. Запустите установщик (ярлык в «Пуск» и, по желанию, на рабочем столе) или
+   распакуйте zip целиком и запустите `IPA Installer.exe`.
 3. Сборка **не подписана** сертификатом Microsoft (SmartScreen может предупредить:
    «Подробнее» → «Выполнить в любом случае»).
-4. Проверить архив: `Get-FileHash IPAInstaller-0.5.0-win-x64.zip -Algorithm SHA256`
+4. Проверить установщик/архив: `Get-FileHash <файл> -Algorithm SHA256`
    (или `certutil -hashfile ... SHA256`) — сверить с `.sha256`/описанием релиза.
+5. **Самообновление**: при выходе новой версии в баннере появится «Доступно обновление»
+   с кнопкой «Обновить» — установщик скачается, проверится по SHA-256, установится и
+   приложение перезапустится.
 
 Windows-версия повторяет возможности macOS-версии: вход с 2FA, несколько Apple ID,
 покупки и удалённые из App Store приложения, библиотека IPA (drag & drop, iMazing),
@@ -248,7 +253,7 @@ windows/
   IPAInstaller.Core/         кроссплатформенное ядро: движок, IPA/plist, библиотека,
                              очередь установки, устройства, диагностика
   IPAInstaller.App/          WPF-интерфейс (net10.0-windows)
-  IPAInstaller.Core.Tests/   42 теста ядра (xUnit)
+  IPAInstaller.Core.Tests/   46 тестов ядра (xUnit)
 scripts/build-windows.sh     тесты, публикация self-contained exe и сборка zip
 Resources/                  THIRD-PARTY-NOTICES.md, Licenses/ (копируются в пакет)
 ```
@@ -263,8 +268,10 @@ Windows-сборка делается на macOS/Linux или в GitHub Actions 
 Скрипт скачивает и проверяет по SHA-256 движок `ipatool-2.8.1b-webGUI-windows.zip`,
 прогоняет тесты ядра, публикует WPF-приложение как self-contained single-file exe
 (`win-x64`) и упаковывает его вместе с `ipatool.exe`, `tools/`, лицензиями и
-`README-WINDOWS.txt`. Workflow `Windows build` дополнительно прогоняет тесты и
-smoke-тест окна на `windows-latest` и прикрепляет архив к релизу по тегу `v*`.
+`README-WINDOWS.txt`. Установщик Inno Setup (`windows/installer/IPAInstaller.iss`)
+собирается в CI. Workflow `Windows build` прогоняет тесты, smoke-тест окна,
+собирает установщик и проверяет его установку/запуск/удаление на `windows-latest`,
+а по тегу `v*` прикрепляет установщик и zip к релизу.
 
 Движок пинуется в `scripts/fetch-helpers.sh` по версии и sha256; инструменты устройства —
 в `Contents/Helpers/tools/`. Архитектурные решения, контракты с движком и устройством,
