@@ -76,6 +76,8 @@ public partial class MainWindow : Window
         _deviceTimer.Tick += async (_, _) => await PollTickAsync();
         AppsList.ItemsSource = _items;
         _suppressFilterEvents = true;
+        if (StoreFilterCombo.Items[0] is ComboBoxItem activeItem) activeItem.Content = Strings.FilterAll;
+        if (StoreFilterCombo.Items[1] is ComboBoxItem hiddenItem) hiddenItem.Content = Strings.FilterRemoved;
         StoreFilterCombo.SelectedIndex = 0;
         StateFilterCombo.SelectedIndex = 0;
         _suppressFilterEvents = false;
@@ -218,6 +220,18 @@ public partial class MainWindow : Window
             DeviceSubtitleText.Text = string.Join(" · ", parts);
         }
         UpdateStateFilterLabel();
+    }
+
+    private void UpdateStoreFilterLabel()
+    {
+        if (!_uiInitialized || StoreFilterCombo.Items.Count < 2) return;
+        var selected = StoreFilterCombo.SelectedIndex;
+        var hiddenCount = _rows.Count(r => r.IsHiddenPurchase);
+        if (StoreFilterCombo.Items[1] is ComboBoxItem item)
+            item.Content = hiddenCount > 0 ? $"{Strings.FilterRemoved} ({hiddenCount})" : Strings.FilterRemoved;
+        _suppressFilterEvents = true;
+        StoreFilterCombo.SelectedIndex = selected;
+        _suppressFilterEvents = false;
     }
 
     private void UpdateStateFilterLabel()
@@ -589,6 +603,7 @@ public partial class MainWindow : Window
             .ToList();
         _rows = RowBuilder.Build(accountPurchases, _library, _installedVersions, IsSignedIn);
         _selectedIds.IntersectWith(_rows.Select(r => r.Id));
+        UpdateStoreFilterLabel();
         EnsureAccountFilter(accounts);
         ApplyFilters();
         UpdateHeader();
@@ -658,14 +673,14 @@ public partial class MainWindow : Window
         var showAccount = HasMultipleAccounts;
         var isSignedIn = IsSignedIn;
         var search = SearchBox.Text.Trim().ToLowerInvariant();
-        var storeRemoved = StoreFilterCombo.SelectedIndex == 1;
+        var storeScope = StoreFilterCombo.SelectedIndex == 1 ? StoreScope.Hidden : StoreScope.Active;
         var stateIndex = Math.Max(0, StateFilterCombo.SelectedIndex);
 
         var visible = new List<AppRowItem>();
         foreach (var row in _rows)
         {
             if (_accountFilter != null && row.AccountId != _accountFilter) continue;
-            if (storeRemoved && !row.IsRemovedFromStore) continue;
+            if (!RowFilter.MatchesStore(row, storeScope)) continue;
             var skipByState = stateIndex switch
             {
                 1 => row.InstalledVersion != null,
@@ -724,7 +739,9 @@ public partial class MainWindow : Window
         else
         {
             EmptyTitleText.Text = Strings.NothingFound;
-            EmptySubtitleText.Text = "";
+            EmptySubtitleText.Text = StoreFilterCombo.SelectedIndex == 0 && _rows.Any(r => r.IsHiddenPurchase)
+                ? Strings.HiddenFilterHint
+                : "";
         }
     }
 

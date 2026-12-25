@@ -53,6 +53,13 @@ struct AppRowView: View {
                     if !row.isInActivePurchases && model.isSignedIn {
                         Text(Strings.orphanNote).font(.caption).foregroundStyle(.secondary)
                     }
+                    if row.isHiddenPurchase {
+                        let missing = row.bundleID == nil ||
+                            (row.purchase?.version?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+                        Text(Strings.hiddenStoreNote(missingMetadata: missing))
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
                 if let phase = model.jobPhases[row.id] {
                     phaseView(phase)

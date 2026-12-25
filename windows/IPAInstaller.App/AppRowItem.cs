@@ -121,6 +121,18 @@ public sealed class AppRowItem : INotifyPropertyChanged
     public string OrphanText => !Row.IsInActivePurchases && IsSignedIn ? Strings.OrphanNote : "";
     public Visibility OrphanVisibility => OrphanText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    public string HiddenNote
+    {
+        get
+        {
+            if (!Row.IsHiddenPurchase) return "";
+            var missing = string.IsNullOrEmpty(Row.BundleId) ||
+                          string.IsNullOrEmpty(Row.Purchase?.Version?.Trim());
+            return Strings.HiddenStoreNote(missing);
+        }
+    }
+    public Visibility HiddenNoteVisibility => HiddenNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
     public string PhaseText => _phase == null ? "" : Strings.PhaseText(_phase);
     public Visibility PhaseVisibility => _phase == null ? Visibility.Collapsed : Visibility.Visible;
 

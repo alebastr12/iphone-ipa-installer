@@ -112,3 +112,34 @@ public class RowBuilderTests
         Assert.Equal(RowStateKind.InLibrary, rows[0].State.Kind);
     }
 }
+
+
+public class RowFilterTests
+{
+    [Fact]
+    public void ActiveStoreExcludesHiddenPurchasesButKeepsLibraryOnly()
+    {
+        var hidden = TestFixtures.Purchase(10, "", "Hidden", null, hidden: true);
+        var active = TestFixtures.Purchase(11, "com.active", "Active", "1.0", hidden: false);
+        var orphan = TestFixtures.Entry("com.orphan", "1.0", appId: 12, name: "Orphan");
+        var rows = RowBuilder.Build(new[] { hidden, active },
+            new Dictionary<string, LibraryEntry> { [orphan.BundleId] = orphan },
+            new Dictionary<string, string>(), true);
+        var byName = rows.ToDictionary(r => r.Name);
+        Assert.False(RowFilter.MatchesStore(byName["Hidden"], StoreScope.Active));
+        Assert.True(RowFilter.MatchesStore(byName["Hidden"], StoreScope.Hidden));
+        Assert.True(RowFilter.MatchesStore(byName["Active"], StoreScope.Active));
+        Assert.False(RowFilter.MatchesStore(byName["Active"], StoreScope.Hidden));
+        Assert.True(RowFilter.MatchesStore(byName["Orphan"], StoreScope.Active));
+        Assert.True(RowFilter.MatchesStore(byName["Orphan"], StoreScope.Hidden));
+    }
+
+    [Fact]
+    public void HiddenStoreNoteExplainsMissingMetadata()
+    {
+        Assert.Equal("Скрыто из App Store · метаданные недоступны", Strings.HiddenStoreNote(true));
+        Assert.Equal("Скрыто из App Store", Strings.HiddenStoreNote(false));
+        Assert.Equal("В App Store", Strings.FilterAll);
+        Assert.Equal("Скрытые из App Store", Strings.FilterRemoved);
+    }
+}

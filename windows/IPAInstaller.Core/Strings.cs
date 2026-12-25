@@ -30,8 +30,8 @@ public static class Strings
     public const string EngineNotResponding = "Движок не отвечает. Нажмите «Повторить», чтобы перезапустить его.";
     public const string SignInInProgress = "Вход…";
     public const string SearchPlaceholder = "Поиск";
-    public const string FilterAll = "Все";
-    public const string FilterRemoved = "Удалённые из App Store";
+    public const string FilterAll = "В App Store";
+    public const string FilterRemoved = "Скрытые из App Store";
     public const string FilterAllAccounts = "Все аккаунты";
     public const string AddAccount = "Добавить Apple ID…";
     public const string FilterAnyState = "Любое состояние";
@@ -81,12 +81,16 @@ public static class Strings
     public const string OpenRelease = "Открыть релиз";
     public const string ImportFailedTitle = "Ошибка импорта";
     public const string UnknownVersion = "—";
+    public const string EmptyActiveStore = "В App Store приложений нет.";
+    public const string HiddenFilterHint = "Приложения, скрытые из App Store, доступны в фильтре «Скрытые из App Store».";
 
     public static string InstallSelected(int count) => $"Установить выбранные ({count})";
     public static string RetryFailed(int count) => $"Повторить неудачные ({count})";
     public static string FilterNotInstalled(string device) => $"Не установлено на {device}";
     public static string LibraryRefreshed(string name, string version) =>
         string.IsNullOrEmpty(version) ? $"«{name}» обновлён в библиотеке." : $"«{name}» обновлён в библиотеке до версии {version}.";
+    public static string HiddenStoreNote(bool missingMetadata) =>
+        missingMetadata ? "Скрыто из App Store · метаданные недоступны" : "Скрыто из App Store";
     public static string LibraryOutdatedNote(string libraryVersion, string latest) =>
         $"В библиотеке v{libraryVersion} · в App Store v{latest}";
     public static string RefreshLibraryAction(string latest) => $"Скачать свежую версию ({latest})";

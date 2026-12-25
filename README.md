@@ -18,13 +18,16 @@
 
 - **Вход в Apple ID с 2FA** прямо в приложении. Пароль уходит только Apple (через
   локальный движок), не сохраняется и не пишется в логи; сессия хранится в macOS Keychain.
-- **Список покупок** с поиском: видны и приложения, удалённые из App Store. Показывается
-  состояние каждой строки: «На iPhone»/«На iPad», «На устройстве X → Y» (доступно
-  обновление), «На устройстве новее», «В библиотеке», «Не скачано».
-- **Фильтры**: «Все / Удалённые из App Store» (приложения, скрытые из витрины, и позиции
-  библиотеки вне покупок активного Apple ID) и фильтр по состоянию («Не установлено на
-  iPhone»/«на iPad», «Есть обновление», «В библиотеке», «Не скачано»). Кнопка «Отметить не
-  установленные» одним движением выбирает всё, чего нет на подключённом устройстве.
+- **Список покупок** с поиском: показывается состояние каждой строки: «На iPhone»/«На
+  iPad», «На устройстве X → Y» (доступно обновление), «На устройстве новее», «В
+  библиотеке», «Не скачано». По умолчанию видны актуальные приложения из App Store.
+- **Фильтры**: «В App Store / Скрытые из App Store (N)» — во втором фильтре видны
+  покупки, скрытые из витрины (удалённые из App Store приложения и позиции библиотеки вне
+  покупок активного Apple ID); у скрытых покупок часто нет bundle ID и версии, поэтому
+  они помечаются «Скрыто из App Store · метаданные недоступны» и не засоряют основной
+  список. Плюс фильтр по состоянию («Не установлено на iPhone»/«на iPad», «Есть
+  обновление», «В библиотеке», «Не скачано»). Кнопка «Отметить не установленные» одним
+  движением выбирает всё, чего нет на подключённом устройстве.
 - **Drag & drop IPA** в окно добавляет файл в библиотеку. В контекстном меню строки —
   «Показать в Finder», «Скопировать bundle ID», «Удалить IPA из библиотеки» (с
   подтверждением; приложения на устройстве не затрагиваются).
@@ -108,19 +111,19 @@
 ### Готовая сборка (macOS)
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.6.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.6.1-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.6.0-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.6.1-arm64.zip`.
 
 ### Готовая сборка (Windows)
 
-В том же релизе — установщик `IPAInstaller-Setup-0.6.0-win-x64.exe` (Windows 10/11 x64,
+В том же релизе — установщик `IPAInstaller-Setup-0.6.1-win-x64.exe` (Windows 10/11 x64,
 ставится для текущего пользователя, .NET не нужен) и портативный
-`IPAInstaller-0.6.0-win-x64.zip` (Windows 10/11 x64, ~88 МБ):
+`IPAInstaller-0.6.1-win-x64.zip` (Windows 10/11 x64, ~88 МБ):
 
 1. Установите iTunes (Apple) или приложение «Apple Devices» из Microsoft Store —
    нужны служба Apple Mobile Device Service и драйверы iPhone/iPad.
@@ -233,7 +236,7 @@ Sources/IPAInstallerCore/   модели, ProcessRunner, чтение IPA, би�
                             InstallCoordinator, иконки, диагностика
 Sources/IPAInstaller/       SwiftUI-приложение (AppModel, Strings, Views)
 Tests/IPAInstallerTests/    81 юнит-тест ядра (Swift Testing)
-Tests/IPAInstallerAppTests/ 14 тестов AppModel
+Tests/IPAInstallerAppTests/ 15 тестов AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
 docs/BUILDING.md            сборка и выпуск релиза (Developer ID, нотаризация)
@@ -241,7 +244,7 @@ docs/superpowers/           дизайн-документ и план реали
 ```
 
 ```bash
-swift test          # 95 тестов
+swift test          # 96 тестов
 swift build         # сборка без .app-бандла
 ./scripts/build-app.sh
 ```
@@ -253,7 +256,7 @@ windows/
   IPAInstaller.Core/         кроссплатформенное ядро: движок, IPA/plist, библиотека,
                              очередь установки, устройства, диагностика
   IPAInstaller.App/          WPF-интерфейс (net10.0-windows)
-  IPAInstaller.Core.Tests/   46 тестов ядра (xUnit)
+  IPAInstaller.Core.Tests/   48 тестов ядра (xUnit)
 scripts/build-windows.sh     тесты, публикация self-contained exe и сборка zip
 Resources/                  THIRD-PARTY-NOTICES.md, Licenses/ (копируются в пакет)
 ```
