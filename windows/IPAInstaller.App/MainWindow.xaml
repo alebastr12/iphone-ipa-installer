@@ -105,10 +105,10 @@
                                            Foreground="{StaticResource TextSecondary}" Margin="10,6,0,0"/>
                             </Grid>
                         </Border>
-                        <ComboBox x:Name="StoreFilterCombo" Grid.Column="1" Width="200" Margin="8,0,0,0"
+                        <ComboBox x:Name="StoreFilterCombo" Grid.Column="1" Width="240" Margin="8,0,0,0"
                                   SelectionChanged="FilterCombo_SelectionChanged">
-                            <ComboBoxItem Content="Все" IsSelected="True"/>
-                            <ComboBoxItem Content="Удалённые из App Store"/>
+                            <ComboBoxItem Content="В App Store" IsSelected="True"/>
+                            <ComboBoxItem Content="Скрытые из App Store"/>
                         </ComboBox>
                         <ComboBox x:Name="StateFilterCombo" Grid.Column="2" Width="200" Margin="8,0,0,0"
                                   SelectionChanged="FilterCombo_SelectionChanged">
@@ -201,6 +201,8 @@
                                             </Border>
                                             <TextBlock Text="{Binding OrphanText}" Visibility="{Binding OrphanVisibility}"
                                                        Style="{StaticResource CaptionText}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding HiddenNote}" Visibility="{Binding HiddenNoteVisibility}"
+                                                       FontSize="12" Foreground="#B45309" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding PhaseText}" Visibility="{Binding PhaseVisibility}"
                                                        FontSize="12" Foreground="{StaticResource TextSecondary}"
                                                        Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

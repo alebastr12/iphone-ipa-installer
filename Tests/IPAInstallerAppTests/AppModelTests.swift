@@ -206,3 +206,17 @@ private func makeStatus(activeID: String, accountIDs: [String]) throws -> Engine
     model.device = nil
     #expect(!model.canRetryFailed)
 }
+
+
+@MainActor
+@Test func hiddenPurchasesAreHiddenByDefaultAndShownInHiddenFilter() throws {
+    let hidden = try JSONDecoder().decode(PurchaseItem.self, from: Data(#"{"appId":1,"bundleId":"","name":"Hidden","platforms":["iphone"],"hiddenFromStorefront":true}"#.utf8))
+    let visible = try JSONDecoder().decode(PurchaseItem.self, from: Data(#"{"appId":2,"bundleId":"com.visible.app","name":"Visible","version":"1.0","platforms":["iphone"],"hiddenFromStorefront":false}"#.utf8))
+    let model = AppModel()
+    model.rows = RowBuilder.build(purchases: [hidden, visible], library: [:], installed: [:], isSignedIn: true)
+    #expect(model.visibleRows.map(\.name) == ["Visible"])
+    model.storeFilter = .removedFromStore
+    #expect(model.visibleRows.map(\.name) == ["Hidden"])
+    #expect(Strings.hiddenStoreNote(missingMetadata: true).contains("метаданные недоступны"))
+    #expect(Strings.hiddenStoreNote(missingMetadata: false) == "Скрыто из App Store")
+}

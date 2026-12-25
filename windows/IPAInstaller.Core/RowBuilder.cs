@@ -2,6 +2,22 @@ namespace IPAInstaller.Core;
 
 public sealed record AccountPurchases(string AccountId, string Email, IReadOnlyList<PurchaseItem> Purchases);
 
+public enum StoreScope
+{
+    Active,
+    Hidden,
+}
+
+public static class RowFilter
+{
+    /// Active — то, что сейчас есть в App Store (и локальная библиотека);
+    /// Hidden — скрытые из витрины покупки и позиции библиотеки вне покупок.
+    public static bool MatchesStore(AppRow row, StoreScope scope) =>
+        scope == StoreScope.Active
+            ? row.Purchase?.HiddenFromStorefront != true
+            : row.IsRemovedFromStore;
+}
+
 public static class RowBuilder
 {
     public static List<AppRow> Build(IReadOnlyList<AccountPurchases> accounts,

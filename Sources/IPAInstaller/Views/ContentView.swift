@@ -432,6 +432,11 @@ struct ContentView: View {
         }
     }
 
+    private var removedFilterLabel: String {
+        let count = model.rows.filter(\.isHiddenPurchase).count
+        return count > 0 ? "\(Strings.filterRemoved) (\(count))" : Strings.filterRemoved
+    }
+
     private var searchBar: some View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
@@ -442,7 +447,7 @@ struct ContentView: View {
                     .disabled(model.isQueueRunning)
                 Picker("", selection: $model.storeFilter) {
                     Text(Strings.filterAll).tag(StoreFilter.all)
-                    Text(Strings.filterRemoved).tag(StoreFilter.removedFromStore)
+                    Text(removedFilterLabel).tag(StoreFilter.removedFromStore)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -542,6 +547,13 @@ struct ContentView: View {
             if !model.rows.isEmpty {
                 Image(systemName: "magnifyingglass").font(.largeTitle).foregroundStyle(.secondary)
                 Text(Strings.nothingFound).foregroundStyle(.secondary)
+                if model.storeFilter == .all && model.rows.contains(where: \.isHiddenPurchase) {
+                    Text(Strings.hiddenFilterHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 420)
+                }
             } else if model.isSignedIn && model.isRefreshingPurchases {
                 ProgressView().controlSize(.small)
                 Text(Strings.refreshingPurchases).foregroundStyle(.secondary)

@@ -161,7 +161,12 @@ final class AppModel {
         if let accountFilter {
             result = result.filter { $0.accountID == accountFilter }
         }
-        if storeFilter == .removedFromStore {
+        switch storeFilter {
+        case .all:
+            // По умолчанию не показываем покупки, скрытые из витрины App Store:
+            // у большинства из них нет bundle ID/версии, и они засоряют список.
+            result = result.filter { $0.purchase?.hiddenFromStorefront != true }
+        case .removedFromStore:
             result = result.filter(\.isRemovedFromStore)
         }
         switch stateFilter {

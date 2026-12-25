@@ -31,9 +31,10 @@ enum Strings {
     static let engineNotResponding = "Движок не отвечает. Нажмите «Повторить», чтобы перезапустить его."
     static let signInInProgress = "Вход…"
     static let searchPlaceholder = "Поиск"
-    static let filterAll = "Все"
-    static let filterRemoved = "Удалённые из App Store"
+    static let filterAll = "В App Store"
+    static let filterRemoved = "Скрытые из App Store"
     static let filterAllAccounts = "Все аккаунты"
+    static let hiddenFilterHint = "Приложения, скрытые из App Store, доступны в фильтре «Скрытые из App Store»."
     static let addAccount = "Добавить Apple ID…"
     static let filterAnyState = "Любое состояние"
     static func filterNotInstalled(device: String) -> String { "Не установлено на \(device)" }
@@ -109,6 +110,9 @@ enum Strings {
     }
     static func importFailed(_ failed: Int) -> String {
         "Не удалось импортировать \(failed) приложений из iMazing. Подробности — в диагностике."
+    }
+    static func hiddenStoreNote(missingMetadata: Bool) -> String {
+        missingMetadata ? "Скрыто из App Store · метаданные недоступны" : "Скрыто из App Store"
     }
     static func rowInstalled(_ version: String, device: String = "iPhone") -> String { "На \(device) \(version)" }
     static func rowUpdate(installed: String, target: String, device: String = "iPhone") -> String { "На \(device) \(installed) → \(target)" }
