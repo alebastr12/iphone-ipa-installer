@@ -119,6 +119,25 @@ public struct AppRow: Equatable, Identifiable, Sendable {
     public var accountID: String? = nil
     public var accountEmail: String? = nil
 
+    public init(id: String, appId: Int64?, bundleID: String?, name: String, targetVersion: String?,
+                installedVersion: String?, state: RowState, isInActivePurchases: Bool, isHiddenPurchase: Bool,
+                purchase: PurchaseItem?, library: LibraryEntry?, accountID: String? = nil,
+                accountEmail: String? = nil) {
+        self.id = id
+        self.appId = appId
+        self.bundleID = bundleID
+        self.name = name
+        self.targetVersion = targetVersion
+        self.installedVersion = installedVersion
+        self.state = state
+        self.isInActivePurchases = isInActivePurchases
+        self.isHiddenPurchase = isHiddenPurchase
+        self.purchase = purchase
+        self.library = library
+        self.accountID = accountID
+        self.accountEmail = accountEmail
+    }
+
     /// Приложение удалено из App Store (скрыто из витрины) либо есть только в локальной
     /// библиотеке и отсутствует в покупках активного Apple ID.
     public var isRemovedFromStore: Bool {

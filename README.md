@@ -45,6 +45,13 @@
   для любого из них; покупки объединяются в один список (дубли не показываются), у строки
   виден аккаунт-владелец, есть фильтр по аккаунту (выбор запоминается между запусками).
   Скачивание и установка идут под нужным аккаунтом.
+- **Вкладка «Восстановление»**: показывает приложения, которые были установлены на
+  iPhone/iPad, сняты iOS (offload — облачко со стрелкой вместо иконки) и удалены из
+  App Store (проверяется через installation_proxy `ShowPlaceholders` и доступность в
+  магазине). Для каждого указано, откуда его можно вернуть: «Установить из библиотеки»
+  (локальный IPA), «Скачать из истории» (скрытая покупка Apple ID) или «Нет источника».
+  Приложения, которые всё ещё есть в App Store, в эту вкладку не попадают — их можно
+  восстановить штатно.
 - **Wi-Fi**: если iPhone или iPad доступен по сети и для него включена синхронизация по
   Wi-Fi (Finder → устройство → «Показывать в Wi-Fi»), список приложений и установка
   работают без кабеля; иначе приложение подскажет включить Wi-Fi-синхронизацию или
@@ -111,19 +118,19 @@
 ### Готовая сборка (macOS)
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.6.1-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.7.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.6.1-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.7.0-arm64.zip`.
 
 ### Готовая сборка (Windows)
 
-В том же релизе — установщик `IPAInstaller-Setup-0.6.1-win-x64.exe` (Windows 10/11 x64,
+В том же релизе — установщик `IPAInstaller-Setup-0.7.0-win-x64.exe` (Windows 10/11 x64,
 ставится для текущего пользователя, .NET не нужен) и портативный
-`IPAInstaller-0.6.1-win-x64.zip` (Windows 10/11 x64, ~88 МБ):
+`IPAInstaller-0.7.0-win-x64.zip` (Windows 10/11 x64, ~88 МБ):
 
 1. Установите iTunes (Apple) или приложение «Apple Devices» из Microsoft Store —
    нужны служба Apple Mobile Device Service и драйверы iPhone/iPad.
@@ -235,7 +242,7 @@ Sources/IPAInstallerCore/   модели, ProcessRunner, чтение IPA, би�
                             движок (запуск + HTTP-клиент), DeviceService, RowBuilder,
                             InstallCoordinator, иконки, диагностика
 Sources/IPAInstaller/       SwiftUI-приложение (AppModel, Strings, Views)
-Tests/IPAInstallerTests/    81 юнит-тест ядра (Swift Testing)
+Tests/IPAInstallerTests/    84 юнит-теста ядра (Swift Testing)
 Tests/IPAInstallerAppTests/ 15 тестов AppModel
 scripts/                    fetch-helpers.sh, build-app.sh, make-icon.swift
 Resources/                  Info.plist, иконка, THIRD-PARTY-NOTICES.md, Licenses/
@@ -244,7 +251,7 @@ docs/superpowers/           дизайн-документ и план реали
 ```
 
 ```bash
-swift test          # 96 тестов
+swift test          # 99 тестов
 swift build         # сборка без .app-бандла
 ./scripts/build-app.sh
 ```
@@ -256,7 +263,7 @@ windows/
   IPAInstaller.Core/         кроссплатформенное ядро: движок, IPA/plist, библиотека,
                              очередь установки, устройства, диагностика
   IPAInstaller.App/          WPF-интерфейс (net10.0-windows)
-  IPAInstaller.Core.Tests/   48 тестов ядра (xUnit)
+  IPAInstaller.Core.Tests/   53 теста ядра (xUnit)
 scripts/build-windows.sh     тесты, публикация self-contained exe и сборка zip
 Resources/                  THIRD-PARTY-NOTICES.md, Licenses/ (копируются в пакет)
 ```

@@ -82,10 +82,26 @@ public static class Strings
     public const string ImportFailedTitle = "Ошибка импорта";
     public const string UnknownVersion = "—";
     public const string EmptyActiveStore = "В App Store приложений нет.";
+    public const string RecoveryTabTitle = "Восстановление";
+    public const string RecoveryTitle = "Снятые iOS приложения";
+    public const string RecoverySubtitle = "Приложения, которые iOS сгрузила (offload), а App Store их больше не отдаёт. Можно восстановить из локальной библиотеки или из истории покупок.";
+    public const string RecoveryEmpty = "Снятых iOS и удалённых из App Store приложений не найдено.";
+    public const string RecoveryEmptyHint = "Если приложение есть в покупках, оно уже доступно в основном списке. Обновите список после разблокировки iPhone.";
+    public const string RecoveryNoDevice = "Подключите iPhone или iPad и обновите список.";
+    public const string RecoveryRemovedChip = "Удалено из App Store";
+    public const string RecoveryLibrarySource = "Есть IPA в локальной библиотеке";
+    public const string RecoveryPurchaseSource = "Есть в скрытой истории покупок";
+    public const string RecoveryNoSource = "Нет IPA в библиотеке и в истории покупок";
     public const string HiddenFilterHint = "Приложения, скрытые из App Store, доступны в фильтре «Скрытые из App Store».";
 
     public static string InstallSelected(int count) => $"Установить выбранные ({count})";
     public static string RetryFailed(int count) => $"Повторить неудачные ({count})";
+    public static string RecoveryAction(RecoverySource source) => source switch
+    {
+        RecoverySource.Library => "Установить из библиотеки",
+        RecoverySource.Purchase => "Скачать из истории",
+        _ => "Нет источника",
+    };
     public static string FilterNotInstalled(string device) => $"Не установлено на {device}";
     public static string LibraryRefreshed(string name, string version) =>
         string.IsNullOrEmpty(version) ? $"«{name}» обновлён в библиотеке." : $"«{name}» обновлён в библиотеке до версии {version}.";
