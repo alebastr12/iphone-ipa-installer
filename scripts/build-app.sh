@@ -44,6 +44,16 @@ find "$APP/Contents/Helpers/tools" -type f ! -name "*.dylib" ! -name "idevice*" 
 chmod +x "$APP/Contents/Helpers/ipatool"
 find "$APP/Contents/Helpers/tools" -type f \( -name "idevice*" -o -name "netmuxd" \) -exec chmod +x {} +
 
+# Помощник для запроса снятых iOS приложений (installation_proxy Lookup с ShowPlaceholders).
+TOOLS_DIR="$APP/Contents/Helpers/tools"
+if command -v clang >/dev/null 2>&1; then
+  CLANG_BIN="$(command -v clang)"
+else
+  CLANG_BIN="$(xcrun --find clang)"
+fi
+"$CLANG_BIN" -O2 -mmacosx-version-min=14.0 -o "$TOOLS_DIR/device_placeholders" "$ROOT/scripts/device_placeholders.c"
+chmod +x "$TOOLS_DIR/device_placeholders"
+
 SIGN_ARGS=(--force --sign -)
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   SIGN_ARGS=(--force --options runtime --timestamp --sign "$SIGN_IDENTITY")
@@ -54,7 +64,7 @@ if compgen -G "$APP/Contents/Helpers/tools/*.dylib" > /dev/null; then
     codesign "${SIGN_ARGS[@]}" "$f"
   done
 fi
-for f in "$APP"/Contents/Helpers/tools/idevice* "$APP"/Contents/Helpers/tools/netmuxd; do
+for f in "$APP"/Contents/Helpers/tools/idevice* "$APP"/Contents/Helpers/tools/netmuxd "$APP"/Contents/Helpers/tools/device_placeholders; do
   if [[ -f "$f" ]]; then
     codesign "${SIGN_ARGS[@]}" "$f"
   fi

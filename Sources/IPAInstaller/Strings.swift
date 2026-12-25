@@ -34,6 +34,17 @@ enum Strings {
     static let filterAll = "В App Store"
     static let filterRemoved = "Скрытые из App Store"
     static let filterAllAccounts = "Все аккаунты"
+    static let tabApps = "Приложения"
+    static let recoveryTab = "Восстановление"
+    static let recoveryTitle = "Снятые iOS приложения"
+    static let recoverySubtitle = "Приложения, которые iOS сгрузила (offload), а App Store их больше не отдаёт. Можно восстановить из локальной библиотеки или из истории покупок."
+    static let recoveryEmpty = "Снятых iOS и удалённых из App Store приложений не найдено."
+    static let recoveryEmptyHint = "Если приложение есть в покупках, оно уже доступно в основном списке. Обновите список после разблокировки iPhone."
+    static let recoveryNoDevice = "Подключите iPhone или iPad и обновите список."
+    static let recoveryRemovedChip = "Удалено из App Store"
+    static let recoveryLibrarySource = "Есть IPA в локальной библиотеке"
+    static let recoveryPurchaseSource = "Есть в скрытой истории покупок"
+    static let recoveryNoSource = "Нет IPA в библиотеке и в истории покупок"
     static let hiddenFilterHint = "Приложения, скрытые из App Store, доступны в фильтре «Скрытые из App Store»."
     static let addAccount = "Добавить Apple ID…"
     static let filterAnyState = "Любое состояние"
@@ -79,6 +90,20 @@ enum Strings {
     static let rowInLibrary = "В библиотеке"
     static let rowNotDownloaded = "Не скачано"
     static let install = "Установить"
+    static func recoveryAction(_ source: RecoverySource) -> String {
+        switch source {
+        case .library: return "Установить из библиотеки"
+        case .purchase: return "Скачать из истории"
+        case .none: return "Нет источника"
+        }
+    }
+    static func recoverySourceText(_ source: RecoverySource) -> String {
+        switch source {
+        case .library: return recoveryLibrarySource
+        case .purchase: return recoveryPurchaseSource
+        case .none: return recoveryNoSource
+        }
+    }
     static let update = "Обновить"
     static let purchasedAt = "Покупка: "
 

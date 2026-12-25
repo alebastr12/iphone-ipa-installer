@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Net.Http;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -25,6 +27,15 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _deviceTimer;
     private readonly ObservableCollection<AppRowItem> _items = new();
     private readonly Dictionary<string, AppRowItem> _itemsById = new();
+    private readonly ObservableCollection<RecoveryItem> _recoveryItems = new();
+    private readonly List<OffloadedApp> _offloadedApps = new();
+    private readonly Dictionary<string, bool> _storeAvailability = new();
+    private readonly HashSet<string> _storeLookupAttempted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HttpClient _storeHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private bool _offloadedLoading;
+    private string? _offloadedError;
+    private List<RecoveryCandidate> _recoveryCandidates = new();
+    private int _activeTabIndex;
 
     private AppSettings _settings;
     private IEngineClient? _engine;
@@ -75,6 +86,8 @@ public partial class MainWindow : Window
         _deviceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _deviceTimer.Tick += async (_, _) => await PollTickAsync();
         AppsList.ItemsSource = _items;
+        RecoveryList.ItemsSource = _recoveryItems;
+        _activeTabIndex = 0;
         _suppressFilterEvents = true;
         if (StoreFilterCombo.Items[0] is ComboBoxItem activeItem) activeItem.Content = Strings.FilterAll;
         if (StoreFilterCombo.Items[1] is ComboBoxItem hiddenItem) hiddenItem.Content = Strings.FilterRemoved;
@@ -157,7 +170,9 @@ public partial class MainWindow : Window
             FailurePanel.Visibility = Visibility.Collapsed;
             UpdateHeader();
             UpdateQueueUi();
+            UpdateRecoveryUi();
             _deviceTimer.Start();
+            _ = RefreshOffloadedAsync();
             _ = CheckForUpdatesAsync(true);
         }
         catch (Exception ex)
@@ -302,6 +317,7 @@ public partial class MainWindow : Window
             await RefreshDevicesAsync();
             await RefreshInstalledAsync();
             RebuildRows();
+            _ = RefreshOffloadedAsync();
         };
         menu.Items.Add(refresh);
         OpenMenu(menu, DeviceButton);
@@ -494,6 +510,7 @@ public partial class MainWindow : Window
             {
                 await RefreshInstalledAsync();
                 RebuildRows();
+                _ = RefreshOffloadedAsync();
             }
         }
         catch (Exception ex)
@@ -515,6 +532,7 @@ public partial class MainWindow : Window
         UpdateHeader();
         await RefreshInstalledAsync();
         RebuildRows();
+        _ = RefreshOffloadedAsync();
     }
 
     private async Task RefreshInstalledAsync()
@@ -1007,6 +1025,7 @@ public partial class MainWindow : Window
         RebuildRows();
         UpdateHeader();
         UpdateQueueUi();
+        _ = RefreshOffloadedAsync();
     }
 
     private void ApplyUpdate(JobUpdate update)
@@ -1061,7 +1080,11 @@ public partial class MainWindow : Window
             ? $"Список покупок обновлён: {date:dd.MM.yyyy HH:mm}"
             : "";
         DeviceButton.IsEnabled = _engineReady && !_isQueueRunning;
+        if (RecoveryRefreshButton != null)
+            RecoveryRefreshButton.IsEnabled = _device != null && !_isQueueRunning && !_offloadedLoading;
         UpdateSelectionUi();
+        if (InstallSelectedButton != null)
+            InstallSelectedButton.Visibility = _activeTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void StopButton_Click(object sender, RoutedEventArgs e)
@@ -1238,6 +1261,234 @@ public partial class MainWindow : Window
         if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return false;
         var files = e.Data.GetData(DataFormats.FileDrop) as string[];
         return files != null && files.Any(f => f.EndsWith(".ipa", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // MARK: - Recovery tab (offloaded apps)
+
+    private void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiInitialized) return;
+        var index = MainTabs.SelectedIndex;
+        if (index < 0 || index == _activeTabIndex) return;
+        _activeTabIndex = index;
+        FilterBar.Visibility = _activeTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateQueueUi();
+    }
+
+    private async void RecoveryRefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        _storeLookupAttempted.Clear();
+        await RefreshOffloadedAsync();
+    }
+
+    private async Task RefreshOffloadedAsync()
+    {
+        if (_offloadedLoading) return;
+        var device = _device;
+        if (device == null)
+        {
+            _offloadedApps.Clear();
+            _recoveryCandidates.Clear();
+            _recoveryItems.Clear();
+            _offloadedError = null;
+            UpdateRecoveryUi();
+            return;
+        }
+        _offloadedLoading = true;
+        RecoveryRefreshButton.IsEnabled = false;
+        try
+        {
+            var toolsDir = Path.Combine(_helpersDir, "tools");
+            var apps = await Task.Run(() => WindowsOffloadedReader.Read(toolsDir, device.Udid, device.Transport));
+            if (_device?.Udid != device.Udid) return;
+            _offloadedApps.Clear();
+            _offloadedApps.AddRange(apps);
+            _offloadedError = null;
+            await RebuildRecoveryCandidatesAsync();
+        }
+        catch (Exception ex)
+        {
+            if (_device?.Udid != device.Udid) return;
+            _offloadedApps.Clear();
+            _recoveryCandidates.Clear();
+            _recoveryItems.Clear();
+            _offloadedError = ex.Message;
+            RecordError(ex.Message);
+        }
+        finally
+        {
+            _offloadedLoading = false;
+            UpdateRecoveryUi();
+        }
+    }
+
+    private string StoreCountry
+    {
+        get
+        {
+            try
+            {
+                var region = RegionInfo.CurrentRegion.TwoLetterISORegionName;
+                if (!string.IsNullOrEmpty(region) && region.Length == 2) return region.ToLowerInvariant();
+            }
+            catch { }
+            return "us";
+        }
+    }
+
+    private async Task RebuildRecoveryCandidatesAsync()
+    {
+        var accounts = SignedInAccounts
+            .Select(a => new AccountPurchases(a.Id, a.Email,
+                _purchasesByAccount.TryGetValue(a.Id, out var list) ? list : new List<PurchaseItem>()))
+            .ToList();
+        var pending = new List<string>();
+        foreach (var app in _offloadedApps)
+        {
+            if (!RecoveryPlanner.NeedsStoreLookup(app, accounts, _library)) continue;
+            if (_storeLookupAttempted.Contains(app.BundleId) || _storeAvailability.ContainsKey(app.BundleId)) continue;
+            if (!pending.Contains(app.BundleId, StringComparer.OrdinalIgnoreCase)) pending.Add(app.BundleId);
+        }
+        if (pending.Count > 0)
+        {
+            var country = StoreCountry;
+            var gate = new SemaphoreSlim(4, 4);
+            var tasks = pending.Select(async bundleId =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    var available = await StoreAvailability.CheckAsync(bundleId, country, _storeHttp);
+                    return (bundleId, available);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToList();
+            var results = await Task.WhenAll(tasks);
+            foreach (var (bundleId, available) in results)
+            {
+                _storeLookupAttempted.Add(bundleId);
+                if (available is bool value) _storeAvailability[bundleId] = value;
+            }
+        }
+        var availability = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in _storeAvailability) availability[pair.Key] = pair.Value;
+        _recoveryCandidates = RecoveryPlanner.SelectRemoved(_offloadedApps, accounts, _library, availability);
+        _recoveryItems.Clear();
+        foreach (var candidate in _recoveryCandidates)
+        {
+            var item = new RecoveryItem(candidate);
+            _recoveryItems.Add(item);
+            _ = LoadRecoveryIconAsync(item);
+        }
+        UpdateRecoveryUi();
+    }
+
+    private async Task LoadRecoveryIconAsync(RecoveryItem item)
+    {
+        var bundleId = item.App.BundleId;
+        if (string.IsNullOrEmpty(bundleId)) return;
+        try
+        {
+            var cached = Path.Combine(_store.IconsDirectory, $"{bundleId}.png");
+            string? path = File.Exists(cached) ? cached : null;
+            if (path == null)
+            {
+                await IconFetchGate.WaitAsync();
+                try { path = await IconLoader.FetchAsync(bundleId, _store.IconsDirectory); }
+                finally { IconFetchGate.Release(); }
+            }
+            if (path == null || !File.Exists(path)) return;
+            var bitmap = LoadBitmap(path);
+            if (bitmap != null) item.Icon = bitmap;
+        }
+        catch
+        {
+            // иконка необязательна
+        }
+    }
+
+    private void UpdateRecoveryUi()
+    {
+        if (!_uiInitialized) return;
+        RecoveryTab.Header = _recoveryCandidates.Count > 0
+            ? $"{Strings.RecoveryTabTitle} ({_recoveryCandidates.Count})"
+            : Strings.RecoveryTabTitle;
+        RecoveryHintText.Text = _offloadedError ?? Strings.RecoverySubtitle;
+        RecoveryRefreshButton.IsEnabled = _device != null && !_isQueueRunning && !_offloadedLoading;
+        var hasItems = _recoveryItems.Count > 0;
+        RecoveryList.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
+        RecoveryEmptyPanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
+        if (!hasItems)
+        {
+            if (_device == null)
+            {
+                RecoveryEmptyTitle.Text = Strings.RecoveryNoDevice;
+                RecoveryEmptySubtitle.Text = Strings.NoDeviceHint;
+            }
+            else if (_offloadedError != null)
+            {
+                RecoveryEmptyTitle.Text = "Не удалось получить список снятых приложений";
+                RecoveryEmptySubtitle.Text = _offloadedError;
+            }
+            else
+            {
+                RecoveryEmptyTitle.Text = Strings.RecoveryEmpty;
+                RecoveryEmptySubtitle.Text = Strings.RecoveryEmptyHint;
+            }
+        }
+    }
+
+    private async void RecoveryActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not RecoveryItem item) return;
+        if (_isQueueRunning || _device == null) return;
+        var candidate = item.Candidate;
+        AppRow? row = null;
+        if (candidate.Source == RecoverySource.Library && candidate.LibraryEntry != null)
+        {
+            var entry = candidate.LibraryEntry;
+            row = new AppRow
+            {
+                Id = $"recover:{entry.BundleId}",
+                AppId = entry.AppId ?? candidate.Purchase?.AppId,
+                BundleId = entry.BundleId,
+                Name = string.IsNullOrWhiteSpace(candidate.App.Name) ? entry.Name : candidate.App.Name,
+                TargetVersion = entry.Version,
+                State = RowState.InLibrary(entry.Version),
+                Library = entry,
+                AccountId = candidate.AccountId ?? _status?.ActiveAccount?.Id,
+                AccountEmail = candidate.AccountEmail,
+            };
+        }
+        else if (candidate.Source == RecoverySource.Purchase && candidate.Purchase != null)
+        {
+            var purchase = candidate.Purchase;
+            var accountId = candidate.AccountId ?? _status?.ActiveAccount?.Id ?? "";
+            if (string.IsNullOrEmpty(accountId))
+            {
+                ShowBanner(Strings.SignInRequiredForDownload, true);
+                return;
+            }
+            row = new AppRow
+            {
+                Id = $"app:{accountId}:{purchase.AppId}",
+                AppId = purchase.AppId,
+                BundleId = string.IsNullOrEmpty(purchase.BundleId) ? candidate.App.BundleId : purchase.BundleId,
+                Name = candidate.App.Name,
+                TargetVersion = null,
+                State = RowState.NotDownloaded(null),
+                Purchase = purchase,
+                AccountId = accountId,
+                AccountEmail = candidate.AccountEmail,
+                IsHiddenPurchase = true,
+                IsInActivePurchases = true,
+            };
+        }
+        if (row == null) return;
+        await StartQueueAsync(new[] { row });
     }
 
     // MARK: - Updates and diagnostics

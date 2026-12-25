@@ -86,6 +86,12 @@ jobs:
           "$hash  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ASCII
           Get-Content "$zip.sha256"
 
+      - name: Test bundled offloaded-apps reader (libimobiledevice DLLs)
+        shell: pwsh
+        env:
+          IPA_WINDOWS_TOOLS_DIR: ${{ github.workspace }}\build-win\IPA Installer\Helpers\tools
+        run: dotnet test windows/IPAInstaller.Core.Tests/IPAInstaller.Core.Tests.csproj -c Release --no-build --filter "WindowsReaderLoadsBundledLibraries" --nologo
+
       - name: Smoke test packaged app with bundled engine
         shell: pwsh
         run: |

@@ -290,3 +290,34 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
         return Task.FromResult(Handler(request));
     }
 }
+
+
+public static class OffloadedFixtures
+{
+    public static string LookupXml() => """
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>com.installed.app</key>
+  <dict>
+    <key>CFBundleIdentifier</key><string>com.installed.app</string>
+    <key>CFBundleDisplayName</key><string>Installed</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+  </dict>
+  <key>com.offloaded.app</key>
+  <dict>
+    <key>CFBundleIdentifier</key><string>com.offloaded.app</string>
+    <key>CFBundleDisplayName</key><string>Offloaded App</string>
+    <key>IsPlaceholder</key><true/>
+    <key>IsDemotedApp</key><true/>
+  </dict>
+  <key>com.offloaded.only</key>
+  <dict>
+    <key>CFBundleIdentifier</key><string>com.offloaded.only</string>
+    <key>CFBundleName</key><string>Only Offloaded</string>
+    <key>IsPlaceholder</key><true/>
+  </dict>
+</dict>
+</plist>
+""";
+}

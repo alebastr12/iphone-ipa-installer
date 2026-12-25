@@ -3,11 +3,17 @@ import IPAInstallerCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum MainTab: Hashable {
+    case apps
+    case recovery
+}
+
 struct ContentView: View {
     @Bindable var model: AppModel
     @FocusState private var searchFocused: Bool
     @State private var isDropTargeted = false
     @State private var isDevicePickerPresented = false
+    @State private var selectedTab: MainTab = .apps
 
     var body: some View {
         Group {
@@ -29,6 +35,15 @@ struct ContentView: View {
         .sheet(isPresented: $model.isSignInPresented) { SignInSheet(model: model) }
         .sheet(item: $model.logSheet) { content in LogSheet(content: content) }
         .sheet(isPresented: $model.showAbout) { AboutView(model: model) }
+        .onChange(of: selectedTab) { _, newValue in
+            if newValue == .recovery,
+               model.offloadedApps.isEmpty,
+               model.offloadedError == nil,
+               model.device != nil,
+               !model.isRefreshingOffloaded {
+                Task { await model.refreshOffloadedApps() }
+            }
+        }
     }
 
     private func engineFailureView(_ message: String) -> some View {
@@ -54,9 +69,14 @@ struct ContentView: View {
             header
             Divider()
             banners
-            searchBar
-            Divider()
-            listArea
+            tabPicker
+            if selectedTab == .apps {
+                searchBar
+                Divider()
+                listArea
+            } else {
+                recoveryArea
+            }
             Divider()
             footer
         }
@@ -432,6 +452,84 @@ struct ContentView: View {
         }
     }
 
+    private var tabPicker: some View {
+        HStack {
+            Picker("", selection: $selectedTab) {
+                Text(Strings.tabApps).tag(MainTab.apps)
+                Text(recoveryTabLabel).tag(MainTab.recovery)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Spacer()
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private var recoveryTabLabel: String {
+        let count = model.recoveryCandidates.count
+        return count > 0 ? "\(Strings.recoveryTab) (\(count))" : Strings.recoveryTab
+    }
+
+    private var recoveryArea: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Strings.recoveryTitle).font(.headline)
+                    Text(Strings.recoverySubtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Spacer()
+                Button(Strings.refresh) {
+                    Task { await model.refreshOffloadedApps(clearLookupCache: true) }
+                }
+                .disabled(model.device == nil || model.isQueueRunning || model.isRefreshingOffloaded)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            Divider()
+            if model.recoveryCandidates.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "arrow.down.app").font(.largeTitle).foregroundStyle(.secondary)
+                    Text(recoveryEmptyTitle).font(.headline).foregroundStyle(.secondary)
+                    Text(recoveryEmptySubtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 460)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(24)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(model.recoveryCandidates, id: \.app.bundleID) { candidate in
+                            RecoveryRowView(model: model, candidate: candidate)
+                            Divider().padding(.horizontal, 16)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var recoveryEmptyTitle: String {
+        if model.device == nil { return Strings.recoveryNoDevice }
+        if model.offloadedError != nil { return "Не удалось получить список снятых приложений" }
+        return Strings.recoveryEmpty
+    }
+
+    private var recoveryEmptySubtitle: String {
+        if model.device == nil { return Strings.noDeviceHint }
+        if let error = model.offloadedError { return error }
+        return Strings.recoveryEmptyHint
+    }
+
     private var removedFilterLabel: String {
         let count = model.rows.filter(\.isHiddenPurchase).count
         return count > 0 ? "\(Strings.filterRemoved) (\(count))" : Strings.filterRemoved
@@ -652,9 +750,11 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button(model.installButtonTitle) { model.installSelected() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!model.canInstallSelected)
+                    if selectedTab == .apps {
+                        Button(model.installButtonTitle) { model.installSelected() }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!model.canInstallSelected)
+                    }
                 }
             }
         }

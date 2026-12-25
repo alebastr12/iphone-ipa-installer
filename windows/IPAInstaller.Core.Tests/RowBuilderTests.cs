@@ -1,3 +1,4 @@
+using System.Net;
 using IPAInstaller.Core;
 
 namespace IPAInstaller.Core.Tests;
@@ -141,5 +142,101 @@ public class RowFilterTests
         Assert.Equal("Скрыто из App Store", Strings.HiddenStoreNote(false));
         Assert.Equal("В App Store", Strings.FilterAll);
         Assert.Equal("Скрытые из App Store", Strings.FilterRemoved);
+    }
+}
+
+
+public class OffloadedRecoveryTests
+{
+    [Fact]
+    public void ParserKeepsOnlyOffloadedApps()
+    {
+        var apps = OffloadedAppsParser.ParseXml(OffloadedFixtures.LookupXml());
+        Assert.Equal(2, apps.Count);
+        Assert.Contains(apps, a => a.BundleId == "com.offloaded.app" && a.Name == "Offloaded App" && a.IsPlaceholder && a.IsDemotedApp);
+        Assert.Contains(apps, a => a.BundleId == "com.offloaded.only" && a.Name == "Only Offloaded" && a.IsPlaceholder && !a.IsDemotedApp);
+        Assert.DoesNotContain(apps, a => a.BundleId == "com.installed.app");
+    }
+
+    [Fact]
+    public void PlannerFindsLibraryPurchaseAndRemovedStatuses()
+    {
+        var appLib = new OffloadedApp { BundleId = "com.lib", Name = "Lib", IsPlaceholder = true };
+        var appHidden = new OffloadedApp { BundleId = "com.hidden", Name = "Скрытое приложение", IsPlaceholder = true };
+        var appActive = new OffloadedApp { BundleId = "com.active", Name = "Active", IsPlaceholder = true };
+        var appGone = new OffloadedApp { BundleId = "com.gone", Name = "Gone", IsPlaceholder = true };
+        var appAvailable = new OffloadedApp { BundleId = "com.avail", Name = "Avail", IsPlaceholder = true };
+
+        var hiddenPurchase = TestFixtures.Purchase(10, "", "Скрытое  приложение", null, hidden: true);
+        var activePurchase = TestFixtures.Purchase(11, "com.active", "Active", "1.0", hidden: false);
+        var accounts = new[] { new AccountPurchases("acc", "a@example.com", new[] { hiddenPurchase, activePurchase }) };
+        var library = new Dictionary<string, LibraryEntry> { ["com.lib"] = TestFixtures.Entry("com.lib", "2.0", name: "Lib") };
+        var availability = new Dictionary<string, bool?>
+        {
+            ["com.gone"] = false,
+            ["com.avail"] = true,
+        };
+
+        var candidates = RecoveryPlanner.SelectRemoved(new[] { appLib, appHidden, appActive, appGone, appAvailable },
+            accounts, library, availability);
+        var byId = candidates.ToDictionary(c => c.App.BundleId);
+        Assert.Equal(3, candidates.Count);
+        Assert.Equal(RecoverySource.Library, byId["com.lib"].Source);
+        Assert.Equal("2.0", byId["com.lib"].LibraryEntry?.Version);
+        Assert.Equal(RecoverySource.Purchase, byId["com.hidden"].Source);
+        Assert.Equal(10, byId["com.hidden"].Purchase?.AppId);
+        Assert.Equal("acc", byId["com.hidden"].AccountId);
+        Assert.Equal("a@example.com", byId["com.hidden"].AccountEmail);
+        Assert.Equal(RecoverySource.None, byId["com.gone"].Source);
+        Assert.False(byId.ContainsKey("com.active"));
+        Assert.False(byId.ContainsKey("com.avail"));
+
+        Assert.True(RecoveryPlanner.NeedsStoreLookup(appGone, accounts, library));
+        Assert.False(RecoveryPlanner.NeedsStoreLookup(appHidden, accounts, library));
+        Assert.False(RecoveryPlanner.NeedsStoreLookup(appLib, accounts, library));
+        Assert.False(RecoveryPlanner.NeedsStoreLookup(appActive, accounts, library));
+    }
+
+    [Fact]
+    public void LibraryOnlyMatchesStoreAvailableAndUnknown()
+    {
+        var app = new OffloadedApp { BundleId = "com.lib", Name = "Lib", IsPlaceholder = true };
+        var library = new Dictionary<string, LibraryEntry> { ["com.lib"] = TestFixtures.Entry("com.lib", "1.0", name: "Lib") };
+        var libCandidate = RecoveryPlanner.Classify(app, Array.Empty<AccountPurchases>(), library, false);
+        Assert.True(libCandidate.IsRemovedFromStore);
+        Assert.Equal(RecoverySource.Library, libCandidate.Source);
+        var available = RecoveryPlanner.Classify(app, Array.Empty<AccountPurchases>(), library, true);
+        Assert.False(available.IsRemovedFromStore);
+    }
+
+    [Fact]
+    public async Task StoreAvailabilityParsesLookupResultCount()
+    {
+        var handler = new FakeHttpMessageHandler(request =>
+        {
+            var query = request.RequestUri!.Query;
+            if (query.Contains("bundleId=com.present"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"resultCount":1,"results":[{"trackName":"Present"}]}""") };
+            if (query.Contains("bundleId=com.removed"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"resultCount":0,"results":[]}""") };
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        });
+        var http = new HttpClient(handler);
+        Assert.True(await StoreAvailability.CheckAsync("com.present", "ru", http));
+        Assert.False(await StoreAvailability.CheckAsync("com.removed", "ru", http));
+        Assert.Null(await StoreAvailability.CheckAsync("com.error", "ru", http));
+    }
+
+    [Fact]
+    public void WindowsReaderLoadsBundledLibraries()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dir = Environment.GetEnvironmentVariable("IPA_WINDOWS_TOOLS_DIR");
+        if (string.IsNullOrEmpty(dir)) return;
+        var error = Assert.Throws<OffloadedAppsException>(() =>
+            WindowsOffloadedReader.Read(dir!, "00000000-0000000000000001", DeviceTransport.Usb));
+        Assert.DoesNotContain("Не удалось загрузить", error.Message);
+        Assert.DoesNotContain("нет функции", error.Message);
+        Assert.DoesNotContain("нет libplist", error.Message);
     }
 }

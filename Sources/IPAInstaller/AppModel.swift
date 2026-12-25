@@ -93,6 +93,10 @@ final class AppModel {
     var logSheet: LogSheetContent?
     var lastErrors: [String] = []
     var iconsRevision = 0
+    var offloadedApps: [OffloadedApp] = []
+    var recoveryCandidates: [RecoveryCandidate] = []
+    var offloadedError: String?
+    var isRefreshingOffloaded = false
 
     let helpersDirectory: URL
     let appSupportDirectory: URL
@@ -107,6 +111,8 @@ final class AppModel {
     @ObservationIgnored private var statusRetryTask: Task<Void, Never>?
     @ObservationIgnored private var iconsTask: Task<Void, Never>?
     @ObservationIgnored private var iconAttempted = Set<String>()
+    @ObservationIgnored private var storeAvailability: [String: Bool] = [:]
+    @ObservationIgnored private var storeLookupAttempted = Set<String>()
     @ObservationIgnored private var didStart = false
     @ObservationIgnored private var terminationObserverRegistered = false
 
@@ -370,6 +376,7 @@ final class AppModel {
             await refreshPurchases(refresh: false)
         }
         rebuildRows()
+        scheduleOffloadedRefresh()
     }
 
     func refreshDevices() async {
@@ -399,6 +406,7 @@ final class AppModel {
         if chosen?.udid != previousUDID {
             await refreshInstalled()
             rebuildRows()
+            scheduleOffloadedRefresh()
         }
     }
 
@@ -421,6 +429,7 @@ final class AppModel {
         UserDefaults.standard.set(info.udid, forKey: Self.selectedDeviceDefaultsKey)
         await refreshInstalled()
         rebuildRows()
+        scheduleOffloadedRefresh()
     }
 
     private func loadDeviceToolsVersion() async {
@@ -980,6 +989,7 @@ final class AppModel {
         }
         await refreshInstalled()
         rebuildRows()
+        scheduleOffloadedRefresh()
     }
 
     // MARK: - Library refresh (download latest App Store version into library)
@@ -1076,6 +1086,116 @@ final class AppModel {
         }
     }
 
+    // MARK: - Recovery of offloaded apps
+
+    private func scheduleOffloadedRefresh() {
+        Task { [weak self] in
+            await self?.refreshOffloadedApps()
+        }
+    }
+
+    func refreshOffloadedApps(clearLookupCache: Bool = false) async {
+        if clearLookupCache { storeLookupAttempted.removeAll() }
+        guard let device else {
+            offloadedApps = []
+            recoveryCandidates = []
+            offloadedError = nil
+            return
+        }
+        if isRefreshingOffloaded { return }
+        isRefreshingOffloaded = true
+        defer { isRefreshingOffloaded = false }
+        do {
+            let apps = try await OffloadedAppsService.list(device: device, helpersDirectory: helpersDirectory)
+            guard self.device?.udid == device.udid else { return }
+            offloadedApps = apps
+            offloadedError = nil
+            await rebuildRecoveryCandidates()
+        } catch {
+            guard self.device?.udid == device.udid else { return }
+            offloadedApps = []
+            recoveryCandidates = []
+            offloadedError = error.localizedDescription
+            recordError(error.localizedDescription)
+        }
+    }
+
+    private func rebuildRecoveryCandidates() async {
+        let accounts = signedInAccounts.map { account in
+            AccountPurchases(accountID: account.id, email: account.email,
+                             purchases: purchasesByAccount[account.id] ?? [])
+        }
+        let region = Locale.current.region?.identifier.lowercased() ?? "us"
+        var pending: [String] = []
+        for app in offloadedApps {
+            guard RecoveryPlanner.needsStoreLookup(app: app, accounts: accounts, library: library) else { continue }
+            if storeLookupAttempted.contains(app.bundleID) || storeAvailability[app.bundleID] != nil { continue }
+            if !pending.contains(app.bundleID) { pending.append(app.bundleID) }
+        }
+        for bundleID in pending {
+            let available = await StoreAvailability.check(bundleID: bundleID, country: region)
+            storeLookupAttempted.insert(bundleID)
+            if let available { storeAvailability[bundleID] = available }
+            if Task.isCancelled { return }
+        }
+        recoveryCandidates = RecoveryPlanner.selectRemoved(apps: offloadedApps, accounts: accounts,
+                                                           library: library, availability: storeAvailability)
+        scheduleIconFetchIfNeeded()
+    }
+
+    func recoverCandidate(_ candidate: RecoveryCandidate) {
+        guard !isQueueRunning, device != nil else { return }
+        guard let row = recoveryRow(for: candidate) else { return }
+        startQueue(rows: [row])
+    }
+
+    private func recoveryRow(for candidate: RecoveryCandidate) -> AppRow? {
+        if candidate.source == .library, let entry = candidate.libraryEntry {
+            return AppRow(id: "recover:\(entry.bundleID)",
+                          appId: entry.appID ?? candidate.purchase?.appId,
+                          bundleID: entry.bundleID,
+                          name: candidate.app.name.isEmpty ? entry.name : candidate.app.name,
+                          targetVersion: entry.version,
+                          installedVersion: nil,
+                          state: .inLibrary(version: entry.version),
+                          isInActivePurchases: false,
+                          isHiddenPurchase: false,
+                          purchase: nil,
+                          library: entry,
+                          accountID: candidate.accountID,
+                          accountEmail: candidate.accountEmail)
+        }
+        if candidate.source == .purchase, let purchase = candidate.purchase {
+            let accountID = candidate.accountID ?? status?.activeAccount?.id ?? ""
+            guard !accountID.isEmpty else {
+                bannerMessage = Strings.signInRequiredForDownload
+                bannerIsError = true
+                return nil
+            }
+            let bundleID = (purchase.bundleId?.isEmpty == false) ? purchase.bundleId : candidate.app.bundleID
+            return AppRow(id: "app:\(accountID):\(purchase.appId)",
+                          appId: purchase.appId,
+                          bundleID: bundleID,
+                          name: candidate.app.name,
+                          targetVersion: nil,
+                          installedVersion: nil,
+                          state: .notDownloaded(target: nil),
+                          isInActivePurchases: true,
+                          isHiddenPurchase: true,
+                          purchase: purchase,
+                          library: nil,
+                          accountID: accountID,
+                          accountEmail: candidate.accountEmail)
+        }
+        return nil
+    }
+
+    func iconURL(forBundleID bundleID: String) -> URL? {
+        _ = iconsRevision
+        let url = iconsDirectory.appendingPathComponent("\(bundleID).png")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     // MARK: - Icons
 
     func iconURL(for row: AppRow) -> URL? {
@@ -1085,8 +1205,7 @@ final class AppModel {
             if FileManager.default.fileExists(atPath: url.path) { return url }
         }
         if let bundleID = row.bundleID {
-            let url = iconsDirectory.appendingPathComponent("\(bundleID).png")
-            if FileManager.default.fileExists(atPath: url.path) { return url }
+            return iconURL(forBundleID: bundleID)
         }
         return nil
     }
@@ -1100,10 +1219,10 @@ final class AppModel {
     }
 
     private func fetchMissingIcons() async {
-        for row in visibleRows {
+        let bundleIDs = visibleRows.compactMap(\.bundleID) + recoveryCandidates.map(\.app.bundleID)
+        for bundleID in bundleIDs {
             guard !Task.isCancelled else { return }
-            guard let bundleID = row.bundleID else { continue }
-            if iconURL(for: row) != nil { continue }
+            if iconURL(forBundleID: bundleID) != nil { continue }
             if iconAttempted.contains(bundleID) { continue }
             iconAttempted.insert(bundleID)
             guard let data = await IconLoader.iconData(forBundleID: bundleID),

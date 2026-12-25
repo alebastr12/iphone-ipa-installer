@@ -74,7 +74,7 @@ Windows-клиент написан на C#/.NET 10 (WPF) в `windows/` и со�
 ```
 
 Скрипт проверяет SHA-256 архива движка `ipatool-2.8.1b-webGUI-windows.zip`, прогоняет
-48 тестов ядра, публикует self-contained single-file exe (`win-x64`) и кладёт в архив
+53 теста ядра, публикует self-contained single-file exe (`win-x64`) и кладёт в архив
 `Helpers/ipatool.exe`, `Helpers/tools/`, лицензии и `README-WINDOWS.txt`.
 
 Workflow `.github/workflows/windows.yml` на `windows-latest` прогоняет тесты, собирает
