@@ -485,7 +485,22 @@ struct ContentView: View {
                 .disabled(model.device == nil || model.isQueueRunning || model.isRefreshingOffloaded)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            HStack(spacing: 8) {
+                Button(Strings.selectAll) { model.selectAllRecovery() }
+                    .disabled(model.recoveryCandidates.isEmpty || model.isQueueRunning)
+                Button(Strings.clearSelection) { model.clearRecoverySelection() }
+                    .disabled(model.recoverySelectedIDs.isEmpty || model.isQueueRunning)
+                Spacer()
+                Button(Strings.recoverSelected(model.recoverySelectedRecoverableCount)) {
+                    model.recoverSelectedCandidates()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.recoverySelectedRecoverableCount == 0 || model.isQueueRunning || model.device == nil)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
             Divider()
             if model.recoveryCandidates.isEmpty {
                 VStack(spacing: 8) {

@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private bool _offloadedLoading;
     private string? _offloadedError;
     private List<RecoveryCandidate> _recoveryCandidates = new();
+    private readonly HashSet<string> _selectedRecoveryIds = new(StringComparer.OrdinalIgnoreCase);
     private int _activeTabIndex;
 
     private AppSettings _settings;
@@ -1083,6 +1084,7 @@ public partial class MainWindow : Window
         DeviceButton.IsEnabled = _engineReady && !_isQueueRunning;
         if (RecoveryRefreshButton != null)
             RecoveryRefreshButton.IsEnabled = _device != null && !_isQueueRunning && !_offloadedLoading;
+        UpdateRecoverySelectionUi();
         UpdateSelectionUi();
         if (InstallSelectedButton != null)
             InstallSelectedButton.Visibility = _activeTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1381,10 +1383,12 @@ public partial class MainWindow : Window
         var availability = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in _storeAvailability) availability[pair.Key] = pair.Value;
         _recoveryCandidates = RecoveryPlanner.SelectRemoved(_offloadedApps, accounts, _library, availability);
+        _selectedRecoveryIds.IntersectWith(_recoveryCandidates.Select(c => c.App.BundleId));
         _recoveryItems.Clear();
         foreach (var candidate in _recoveryCandidates)
         {
-            var item = new RecoveryItem(candidate);
+            var item = new RecoveryItem(candidate, OnRecoverySelectionChanged);
+            if (_selectedRecoveryIds.Contains(candidate.App.BundleId)) item.IsSelected = true;
             _recoveryItems.Add(item);
             _ = LoadRecoveryIconAsync(item);
         }
@@ -1424,6 +1428,7 @@ public partial class MainWindow : Window
         RecoveryHintText.Text = _offloadedError ?? Strings.RecoverySubtitle;
         RecoveryRefreshButton.IsEnabled = _device != null && !_isQueueRunning && !_offloadedLoading;
         var hasItems = _recoveryItems.Count > 0;
+        UpdateRecoverySelectionUi();
         RecoveryList.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
         RecoveryEmptyPanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
         if (!hasItems)
@@ -1446,16 +1451,63 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void RecoveryActionButton_Click(object sender, RoutedEventArgs e)
+    private void OnRecoverySelectionChanged(RecoveryItem item, bool selected)
     {
-        if ((sender as FrameworkElement)?.DataContext is not RecoveryItem item) return;
+        if (selected) _selectedRecoveryIds.Add(item.App.BundleId);
+        else _selectedRecoveryIds.Remove(item.App.BundleId);
+        UpdateRecoverySelectionUi();
+    }
+
+    private int SelectedRecoverableCount =>
+        _recoveryCandidates.Count(c => _selectedRecoveryIds.Contains(c.App.BundleId) && c.Source != RecoverySource.None);
+
+    private void UpdateRecoverySelectionUi()
+    {
+        if (!_uiInitialized) return;
+        var count = SelectedRecoverableCount;
+        RecoveryInstallButton.Content = Strings.RecoveryInstallSelected(count);
+        RecoveryInstallButton.IsEnabled = count > 0 && !_isQueueRunning && _device != null;
+        RecoveryInstallButton.Visibility = _recoveryCandidates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RecoverySelectAllButton.IsEnabled = _recoveryCandidates.Count > 0 && !_isQueueRunning;
+        RecoveryClearButton.IsEnabled = _selectedRecoveryIds.Count > 0 && !_isQueueRunning;
+    }
+
+    private void RecoverySelectAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isQueueRunning) return;
+        foreach (var item in _recoveryItems.Where(i => i.CanRecover))
+            item.IsSelected = true;
+    }
+
+    private void RecoveryClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isQueueRunning) return;
+        foreach (var item in _recoveryItems) item.IsSelected = false;
+        _selectedRecoveryIds.Clear();
+        UpdateRecoverySelectionUi();
+    }
+
+    private async void RecoveryInstallButton_Click(object sender, RoutedEventArgs e)
+    {
         if (_isQueueRunning || _device == null) return;
-        var candidate = item.Candidate;
-        AppRow? row = null;
+        var rows = new List<AppRow>();
+        foreach (var candidate in _recoveryCandidates)
+        {
+            if (candidate.Source == RecoverySource.None) continue;
+            if (!_selectedRecoveryIds.Contains(candidate.App.BundleId)) continue;
+            var row = BuildRecoveryRow(candidate);
+            if (row != null) rows.Add(row);
+        }
+        if (rows.Count == 0) return;
+        await StartQueueAsync(rows);
+    }
+
+    private AppRow? BuildRecoveryRow(RecoveryCandidate candidate)
+    {
         if (candidate.Source == RecoverySource.Library && candidate.LibraryEntry != null)
         {
             var entry = candidate.LibraryEntry;
-            row = new AppRow
+            return new AppRow
             {
                 Id = $"recover:{entry.BundleId}",
                 AppId = entry.AppId ?? candidate.Purchase?.AppId,
@@ -1468,16 +1520,16 @@ public partial class MainWindow : Window
                 AccountEmail = candidate.AccountEmail,
             };
         }
-        else if (candidate.Source == RecoverySource.Purchase && candidate.Purchase != null)
+        if (candidate.Source == RecoverySource.Purchase && candidate.Purchase != null)
         {
             var purchase = candidate.Purchase;
             var accountId = candidate.AccountId ?? _status?.ActiveAccount?.Id ?? "";
             if (string.IsNullOrEmpty(accountId))
             {
                 ShowBanner(Strings.SignInRequiredForDownload, true);
-                return;
+                return null;
             }
-            row = new AppRow
+            return new AppRow
             {
                 Id = $"app:{accountId}:{purchase.AppId}",
                 AppId = purchase.AppId,
@@ -1492,6 +1544,14 @@ public partial class MainWindow : Window
                 IsInActivePurchases = true,
             };
         }
+        return null;
+    }
+
+    private async void RecoveryActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not RecoveryItem item) return;
+        if (_isQueueRunning || _device == null) return;
+        var row = BuildRecoveryRow(item.Candidate);
         if (row == null) return;
         await StartQueueAsync(new[] { row });
     }
