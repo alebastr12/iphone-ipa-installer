@@ -82,3 +82,13 @@ private let sampleLookupXml = """
     #expect(StoreAvailability.parseLookupResultCount(removed) == false)
     #expect(StoreAvailability.parseLookupResultCount(Data("bad".utf8)) == nil)
 }
+
+
+@Test func realDevicePlaceholdersThroughService() async throws {
+    let env = ProcessInfo.processInfo.environment
+    guard let helpers = env["IPA_REAL_HELPERS"], let udid = env["IPA_REAL_UDID"] else { return }
+    let device = DeviceInfo(udid: udid, name: "iPhone", productVersion: nil, productType: nil,
+                            paired: true, usb: true, wireless: false)
+    let apps = try await OffloadedAppsService.list(device: device, helpersDirectory: URL(fileURLWithPath: helpers, isDirectory: true))
+    #expect(apps.count > 0)
+}
