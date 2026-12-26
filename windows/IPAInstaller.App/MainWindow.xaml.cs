@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _storeLookupAttempted = new(StringComparer.OrdinalIgnoreCase);
     private readonly HttpClient _storeHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
     private bool _offloadedLoading;
+    private bool _offloadedRefreshQueued;
     private string? _offloadedError;
     private List<RecoveryCandidate> _recoveryCandidates = new();
     private readonly HashSet<string> _selectedRecoveryIds = new(StringComparer.OrdinalIgnoreCase);
@@ -610,6 +611,8 @@ public partial class MainWindow : Window
         }
         _isRefreshingPurchases = false;
         RebuildRows();
+        // Покупки могли загрузиться после первого запроса списка снятых приложений.
+        _ = RefreshOffloadedAsync();
     }
 
     // MARK: - Rows and filters
@@ -1287,7 +1290,11 @@ public partial class MainWindow : Window
 
     private async Task RefreshOffloadedAsync()
     {
-        if (_offloadedLoading) return;
+        if (_offloadedLoading)
+        {
+            _offloadedRefreshQueued = true;
+            return;
+        }
         var device = _device;
         if (device == null)
         {
@@ -1326,6 +1333,11 @@ public partial class MainWindow : Window
         {
             _offloadedLoading = false;
             UpdateRecoveryUi();
+            if (_offloadedRefreshQueued)
+            {
+                _offloadedRefreshQueued = false;
+                _ = RefreshOffloadedAsync();
+            }
         }
     }
 

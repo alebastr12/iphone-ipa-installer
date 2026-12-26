@@ -114,6 +114,7 @@ final class AppModel {
     @ObservationIgnored private var iconAttempted = Set<String>()
     @ObservationIgnored private var storeAvailability: [String: Bool] = [:]
     @ObservationIgnored private var storeLookupAttempted = Set<String>()
+    @ObservationIgnored private var offloadedRefreshQueued = false
     @ObservationIgnored private var didStart = false
     @ObservationIgnored private var terminationObserverRegistered = false
 
@@ -510,6 +511,9 @@ final class AppModel {
             bannerIsError = false
         }
         rebuildRows()
+        // Покупки могли загрузиться уже после первого запроса списка снятых приложений —
+        // пересчитываем сопоставление с актуальной историей покупок.
+        scheduleOffloadedRefresh()
     }
 
     /// Реакция на потерю связи с движком в рантайме: показываем экран ошибки с кнопкой
@@ -1104,9 +1108,18 @@ final class AppModel {
             offloadedError = nil
             return
         }
-        if isRefreshingOffloaded { return }
+        if isRefreshingOffloaded {
+            offloadedRefreshQueued = true
+            return
+        }
         isRefreshingOffloaded = true
-        defer { isRefreshingOffloaded = false }
+        defer {
+            isRefreshingOffloaded = false
+            if offloadedRefreshQueued {
+                offloadedRefreshQueued = false
+                scheduleOffloadedRefresh()
+            }
+        }
         do {
             let apps = try await OffloadedAppsService.list(device: device, helpersDirectory: helpersDirectory)
             guard self.device?.udid == device.udid else { return }
