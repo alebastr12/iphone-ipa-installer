@@ -101,8 +101,9 @@ public static class Strings
     {
         RecoverySource.Library => "Установить из библиотеки",
         RecoverySource.Purchase => "Скачать из истории",
-        _ => "Нет источника",
+        _ => "Указать IPA…",
     };
+    public const string RecoveryPickIpaTitle = "Указать IPA";
     public static string FilterNotInstalled(string device) => $"Не установлено на {device}";
     public static string LibraryRefreshed(string name, string version) =>
         string.IsNullOrEmpty(version) ? $"«{name}» обновлён в библиотеке." : $"«{name}» обновлён в библиотеке до версии {version}.";

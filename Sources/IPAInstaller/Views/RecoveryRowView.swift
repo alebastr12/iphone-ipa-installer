@@ -1,6 +1,7 @@
 import AppKit
 import IPAInstallerCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RecoveryRowView: View {
     let model: AppModel
@@ -51,10 +52,14 @@ struct RecoveryRowView: View {
             Spacer(minLength: 8)
 
             Button(Strings.recoveryAction(candidate.source)) {
-                model.recoverCandidate(candidate)
+                if candidate.source == .none {
+                    pickIpa()
+                } else {
+                    model.recoverCandidate(candidate)
+                }
             }
             .buttonStyle(.bordered)
-            .disabled(candidate.source == .none || model.isQueueRunning || model.device == nil)
+            .disabled(model.isQueueRunning || (candidate.source != .none && model.device == nil))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -69,6 +74,24 @@ struct RecoveryRowView: View {
 
     private var displayName: String {
         candidate.app.name.isEmpty ? candidate.app.bundleID : candidate.app.name
+    }
+
+    private func pickIpa() {
+        let panel = NSOpenPanel()
+        panel.title = "\(Strings.recoveryPickIpaTitle) для «\(displayName)»"
+        panel.allowedContentTypes = [UTType(filenameExtension: "ipa") ?? .data]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                if let error = await model.importRecoveryIPA(candidate: candidate, from: url) {
+                    model.bannerMessage = error
+                    model.bannerIsError = true
+                    model.recordError(error)
+                }
+            }
+        }
     }
 
     @ViewBuilder

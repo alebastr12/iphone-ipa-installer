@@ -55,8 +55,10 @@ public sealed class RecoveryItem : INotifyPropertyChanged
     };
     public string ActionLabel => Strings.RecoveryAction(Candidate.Source);
     public bool CanRecover => Candidate.Source != RecoverySource.None;
+    public bool IsPickIpa => Candidate.Source == RecoverySource.None;
+    public bool ActionEnabled => true;
     public Visibility CheckboxVisibility => CanRecover ? Visibility.Visible : Visibility.Collapsed;
-    public Brush ActionForeground => CanRecover ? Brushes.Black : GrayFg;
+    public Brush ActionForeground => Brushes.Black;
 
     public ImageSource? Icon
     {
