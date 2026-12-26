@@ -37,6 +37,38 @@ public static class WindowsOffloadedReader
         }
     }
 
+    /// Проверка маршалинга libplist без устройства: собирает ClientOptions и возвращает XML.
+    public static string SelfTestPlistXml(string toolsDirectory)
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new OffloadedAppsException("Проверка доступна только в Windows-версии");
+        var f = LoadFunctions(toolsDirectory);
+        IntPtr options = IntPtr.Zero;
+        try
+        {
+            options = f.PlistNewDict();
+            f.PlistDictSetItem(options, "ApplicationType", f.PlistNewString("User"));
+            f.PlistDictSetItem(options, "ShowPlaceholders", f.PlistNewBool(1));
+            var rc = f.PlistToXml(options, out var xmlPtr, out var xmlLength);
+            if (rc != 0 || xmlPtr == IntPtr.Zero)
+                throw new OffloadedAppsException($"Не удалось сериализовать plist (код {rc})");
+            try
+            {
+                var bytes = new byte[xmlLength];
+                Marshal.Copy(xmlPtr, bytes, 0, checked((int)xmlLength));
+                return Encoding.UTF8.GetString(bytes);
+            }
+            finally
+            {
+                f.MemoryFree(xmlPtr);
+            }
+        }
+        finally
+        {
+            if (options != IntPtr.Zero) f.PlistFree(options);
+        }
+    }
+
     private static List<OffloadedApp> ReadWith(NativeFunctions f, string udid, DeviceTransport transport)
     {
         var options = transport == DeviceTransport.Network ? 4 : 2; // IDEVICE_LOOKUP_NETWORK / USBMUX

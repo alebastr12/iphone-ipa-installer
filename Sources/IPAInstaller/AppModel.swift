@@ -390,6 +390,7 @@ final class AppModel {
         }
         self.devices = devices
         let previousUDID = device?.udid
+        let previousTransport = device?.transport
         let savedUDID = UserDefaults.standard.string(forKey: Self.selectedDeviceDefaultsKey)
         let chosen: DeviceInfo?
         if let previousUDID, let same = devices.first(where: { $0.udid == previousUDID }) {
@@ -403,7 +404,7 @@ final class AppModel {
         if let chosen {
             UserDefaults.standard.set(chosen.udid, forKey: Self.selectedDeviceDefaultsKey)
         }
-        if chosen?.udid != previousUDID {
+        if chosen?.udid != previousUDID || chosen?.transport != previousTransport {
             await refreshInstalled()
             rebuildRows()
             scheduleOffloadedRefresh()

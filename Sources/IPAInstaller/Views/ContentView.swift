@@ -36,11 +36,7 @@ struct ContentView: View {
         .sheet(item: $model.logSheet) { content in LogSheet(content: content) }
         .sheet(isPresented: $model.showAbout) { AboutView(model: model) }
         .onChange(of: selectedTab) { _, newValue in
-            if newValue == .recovery,
-               model.offloadedApps.isEmpty,
-               model.offloadedError == nil,
-               model.device != nil,
-               !model.isRefreshingOffloaded {
+            if newValue == .recovery, model.device != nil, !model.isRefreshingOffloaded {
                 Task { await model.refreshOffloadedApps() }
             }
         }

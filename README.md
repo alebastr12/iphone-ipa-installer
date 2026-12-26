@@ -118,19 +118,19 @@
 ### Готовая сборка (macOS)
 
 Скачайте последний релиз со страницы [Releases](../../releases/latest) —
-`IPAInstaller-0.7.0-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
+`IPAInstaller-0.7.1-arm64.zip` (macOS 14+, Apple Silicon, ~25 МБ):
 
 1. Распакуйте архив и перетащите `IPA Installer.app` в «Программы».
 2. Сборка подписана **Developer ID Application** и нотаризована Apple — открывается
    двойным кликом без предупреждений Gatekeeper.
 3. Контрольная сумма архива — в описании релиза и в файле `.sha256`; проверить:
-   `shasum -a 256 IPAInstaller-0.7.0-arm64.zip`.
+   `shasum -a 256 IPAInstaller-0.7.1-arm64.zip`.
 
 ### Готовая сборка (Windows)
 
-В том же релизе — установщик `IPAInstaller-Setup-0.7.0-win-x64.exe` (Windows 10/11 x64,
+В том же релизе — установщик `IPAInstaller-Setup-0.7.1-win-x64.exe` (Windows 10/11 x64,
 ставится для текущего пользователя, .NET не нужен) и портативный
-`IPAInstaller-0.7.0-win-x64.zip` (Windows 10/11 x64, ~88 МБ):
+`IPAInstaller-0.7.1-win-x64.zip` (Windows 10/11 x64, ~88 МБ):
 
 1. Установите iTunes (Apple) или приложение «Apple Devices» из Microsoft Store —
    нужны служба Apple Mobile Device Service и драйверы iPhone/iPad.

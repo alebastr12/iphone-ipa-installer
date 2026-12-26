@@ -494,6 +494,7 @@ public partial class MainWindow : Window
             var devices = await _engine.DevicesAsync();
             _devices = devices;
             var previousUdid = _device?.Udid;
+            var previousTransport = _device?.Transport;
             DeviceInfo? chosen = null;
             if (previousUdid != null) chosen = devices.FirstOrDefault(d => d.Udid == previousUdid);
             if (chosen == null && !string.IsNullOrEmpty(_settings.SelectedDeviceUdid))
@@ -506,7 +507,7 @@ public partial class MainWindow : Window
                 _settingsStore.Save(_settings);
             }
             UpdateHeader();
-            if (chosen?.Udid != previousUdid)
+            if (chosen?.Udid != previousUdid || chosen?.Transport != previousTransport)
             {
                 await RefreshInstalledAsync();
                 RebuildRows();
@@ -1273,6 +1274,7 @@ public partial class MainWindow : Window
         _activeTabIndex = index;
         FilterBar.Visibility = _activeTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateQueueUi();
+        if (_activeTabIndex == 1) _ = RefreshOffloadedAsync();
     }
 
     private async void RecoveryRefreshButton_Click(object sender, RoutedEventArgs e)
@@ -1312,8 +1314,11 @@ public partial class MainWindow : Window
             _offloadedApps.Clear();
             _recoveryCandidates.Clear();
             _recoveryItems.Clear();
-            _offloadedError = ex.Message;
-            RecordError(ex.Message);
+            var message = ex.Message;
+            if (message.Contains("installation_proxy") || message.Contains("открыть устройство"))
+                message += " Разблокируйте устройство и подключите кабелем или по Wi-Fi, затем нажмите «Обновить».";
+            _offloadedError = message;
+            RecordError(message);
         }
         finally
         {
