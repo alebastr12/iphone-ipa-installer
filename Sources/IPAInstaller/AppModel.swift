@@ -95,6 +95,7 @@ final class AppModel {
     var iconsRevision = 0
     var offloadedApps: [OffloadedApp] = []
     var recoveryCandidates: [RecoveryCandidate] = []
+    var recoverySelectedIDs: Set<String> = []
     var offloadedError: String?
     var isRefreshingOffloaded = false
 
@@ -1141,13 +1142,50 @@ final class AppModel {
         }
         recoveryCandidates = RecoveryPlanner.selectRemoved(apps: offloadedApps, accounts: accounts,
                                                            library: library, availability: storeAvailability)
+        recoverySelectedIDs.formIntersection(Set(recoveryCandidates.map(\.app.bundleID)))
         scheduleIconFetchIfNeeded()
+    }
+
+    func isRecoverySelected(_ candidate: RecoveryCandidate) -> Bool {
+        recoverySelectedIDs.contains(candidate.app.bundleID)
+    }
+
+    var recoverySelectedRecoverableCount: Int {
+        recoveryCandidates.filter { recoverySelectedIDs.contains($0.app.bundleID) && $0.source != .none }.count
+    }
+
+    func toggleRecoverySelection(_ candidate: RecoveryCandidate) {
+        guard !isQueueRunning, candidate.source != .none else { return }
+        if recoverySelectedIDs.contains(candidate.app.bundleID) {
+            recoverySelectedIDs.remove(candidate.app.bundleID)
+        } else {
+            recoverySelectedIDs.insert(candidate.app.bundleID)
+        }
+    }
+
+    func selectAllRecovery() {
+        guard !isQueueRunning else { return }
+        recoverySelectedIDs = Set(recoveryCandidates.filter { $0.source != .none }.map(\.app.bundleID))
+    }
+
+    func clearRecoverySelection() {
+        guard !isQueueRunning else { return }
+        recoverySelectedIDs.removeAll()
     }
 
     func recoverCandidate(_ candidate: RecoveryCandidate) {
         guard !isQueueRunning, device != nil else { return }
         guard let row = recoveryRow(for: candidate) else { return }
         startQueue(rows: [row])
+    }
+
+    func recoverSelectedCandidates() {
+        guard !isQueueRunning, device != nil else { return }
+        let rows = recoveryCandidates
+            .filter { recoverySelectedIDs.contains($0.app.bundleID) && $0.source != .none }
+            .compactMap { recoveryRow(for: $0) }
+        guard !rows.isEmpty else { return }
+        startQueue(rows: rows)
     }
 
     private func recoveryRow(for candidate: RecoveryCandidate) -> AppRow? {

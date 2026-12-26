@@ -12,13 +12,28 @@ public sealed class RecoveryItem : INotifyPropertyChanged
     private static readonly SolidColorBrush OrangeBg = HexBrush("#FFEDD5");
     private static readonly SolidColorBrush GrayFg = HexBrush("#6B7280");
     private ImageSource? _icon;
+    private bool _isSelected;
+    private readonly Action<RecoveryItem, bool>? _selectionChanged;
 
     public RecoveryCandidate Candidate { get; }
     public OffloadedApp App => Candidate.App;
 
-    public RecoveryItem(RecoveryCandidate candidate)
+    public RecoveryItem(RecoveryCandidate candidate, Action<RecoveryItem, bool>? selectionChanged = null)
     {
         Candidate = candidate;
+        _selectionChanged = selectionChanged;
+    }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value) return;
+            _isSelected = value;
+            OnPropertyChanged();
+            _selectionChanged?.Invoke(this, value);
+        }
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -40,6 +55,7 @@ public sealed class RecoveryItem : INotifyPropertyChanged
     };
     public string ActionLabel => Strings.RecoveryAction(Candidate.Source);
     public bool CanRecover => Candidate.Source != RecoverySource.None;
+    public Visibility CheckboxVisibility => CanRecover ? Visibility.Visible : Visibility.Collapsed;
     public Brush ActionForeground => CanRecover ? Brushes.Black : GrayFg;
 
     public ImageSource? Icon

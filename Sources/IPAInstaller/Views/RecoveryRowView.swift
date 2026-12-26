@@ -8,6 +8,21 @@ struct RecoveryRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
+            if candidate.source != .none {
+                Button {
+                    model.toggleRecoverySelection(candidate)
+                } label: {
+                    Image(systemName: model.isRecoverySelected(candidate) ? "checkmark.square.fill" : "square")
+                        .font(.title3)
+                        .foregroundStyle(model.isRecoverySelected(candidate) ? Color.accentColor : Color.secondary)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isQueueRunning)
+                .padding(.top, 2)
+            } else {
+                Color.clear.frame(width: 18, height: 18)
+            }
+
             iconView
 
             VStack(alignment: .leading, spacing: 4) {

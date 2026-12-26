@@ -96,6 +96,42 @@ public static class RecoveryPlanner
         return string.Join(" ", parts);
     }
 
+    public static int NameMatchScore(string? appName, string? purchaseName)
+    {
+        var a = NormalizeName(appName);
+        var b = NormalizeName(purchaseName);
+        if (a.Length == 0 || b.Length == 0) return 0;
+        if (a == b) return 1000;
+        var ta = Tokenize(a);
+        var tb = Tokenize(b);
+        if (ta.Count == 0 || tb.Count == 0) return 0;
+        if (ta.Count == 1 && tb[0] == ta[0]) return 800;
+        if (tb.Count == 1 && ta[0] == tb[0]) return 800;
+        if (ta.All(t => t.Length >= 3 && tb.Contains(t)) || tb.All(t => t.Length >= 3 && ta.Contains(t)))
+            return 600;
+        return 0;
+    }
+
+    private static List<string> Tokenize(string normalized)
+    {
+        var tokens = new List<string>();
+        var current = new System.Text.StringBuilder();
+        foreach (var ch in normalized)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                current.Append(ch);
+            }
+            else if (current.Length > 0)
+            {
+                tokens.Add(current.ToString());
+                current.Clear();
+            }
+        }
+        if (current.Length > 0) tokens.Add(current.ToString());
+        return tokens;
+    }
+
     /// Сопоставляет снятое iOS приложение с покупками и библиотекой.
     /// storeAvailable: true — есть в App Store, false — нет, null — неизвестно/не проверялось.
     public static RecoveryCandidate Classify(OffloadedApp app, IReadOnlyList<AccountPurchases> accounts,
@@ -107,7 +143,7 @@ public static class RecoveryPlanner
         PurchaseItem? hidden = null;
         string? hiddenAccountId = null;
         string? hiddenAccountEmail = null;
-        var normalizedAppName = NormalizeName(app.Name);
+        var hiddenScore = 0;
         var bundleId = app.BundleId;
 
         foreach (var account in accounts)
@@ -126,15 +162,15 @@ public static class RecoveryPlanner
                         activeAccountEmail = account.Email;
                     }
                 }
-                else if (hidden == null)
+                else
                 {
-                    var nameMatch = normalizedAppName.Length > 0 &&
-                                    NormalizeName(purchase.Name) == normalizedAppName;
-                    if (sameBundle || nameMatch)
+                    var score = sameBundle ? 1000 : NameMatchScore(app.Name, purchase.Name);
+                    if (score >= 600 && score > hiddenScore)
                     {
                         hidden = purchase;
                         hiddenAccountId = account.AccountId;
                         hiddenAccountEmail = account.Email;
+                        hiddenScore = score;
                     }
                 }
             }
