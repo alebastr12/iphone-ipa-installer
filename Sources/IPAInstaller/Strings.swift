@@ -45,6 +45,7 @@ enum Strings {
     static let recoveryLibrarySource = "Есть IPA в локальной библиотеке"
     static let recoveryPurchaseSource = "Есть в скрытой истории покупок"
     static let recoveryNoSource = "Нет IPA в библиотеке и в истории покупок"
+    static let recoveryPickIpaTitle = "Указать IPA"
     static let hiddenFilterHint = "Приложения, скрытые из App Store, доступны в фильтре «Скрытые из App Store»."
     static let addAccount = "Добавить Apple ID…"
     static let filterAnyState = "Любое состояние"
@@ -95,7 +96,7 @@ enum Strings {
         switch source {
         case .library: return "Установить из библиотеки"
         case .purchase: return "Скачать из истории"
-        case .none: return "Нет источника"
+        case .none: return "Указать IPA…"
         }
     }
     static func recoverySourceText(_ source: RecoverySource) -> String {

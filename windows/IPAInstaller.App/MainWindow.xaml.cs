@@ -1566,10 +1566,71 @@ public partial class MainWindow : Window
     private async void RecoveryActionButton_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not RecoveryItem item) return;
-        if (_isQueueRunning || _device == null) return;
+        if (_isQueueRunning) return;
+        if (item.Candidate.Source == RecoverySource.None)
+        {
+            await PickIpaForRecoveryAsync(item.Candidate);
+            return;
+        }
+        if (_device == null) return;
         var row = BuildRecoveryRow(item.Candidate);
         if (row == null) return;
         await StartQueueAsync(new[] { row });
+    }
+
+    private async Task PickIpaForRecoveryAsync(RecoveryCandidate candidate)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = $"{Strings.RecoveryPickIpaTitle} для «{candidate.App.Name}»",
+            Filter = "IPA files (*.ipa)|*.ipa",
+            Multiselect = false,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var path = dialog.FileName;
+        IpaMetadata meta;
+        try
+        {
+            meta = await Task.Run(() => IpaMetadataReader.Read(path));
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Не удалось прочитать IPA: {ex.Message}", true);
+            RecordError(ex.Message);
+            return;
+        }
+        if (!string.Equals(meta.BundleId, candidate.App.BundleId, StringComparison.OrdinalIgnoreCase))
+        {
+            var message = $"Выбранный IPA относится к другому приложению ({meta.BundleId}), а для «{candidate.App.Name}» нужен {candidate.App.BundleId}.";
+            ShowBanner(message, true);
+            RecordError(message);
+            return;
+        }
+        try
+        {
+            await _store.ImportIpaAsync(path, meta, meta.AppId ?? candidate.Purchase?.AppId,
+                candidate.AccountId, null, Array.Empty<string>(), null, null, "external");
+            _library = await _store.LoadAsync();
+            RebuildRows();
+            await RebuildRecoveryCandidatesAsync();
+            UpdateRecoveryUi();
+            var updated = _recoveryCandidates.FirstOrDefault(c =>
+                string.Equals(c.App.BundleId, candidate.App.BundleId, StringComparison.OrdinalIgnoreCase));
+            var row = updated != null ? BuildRecoveryRow(updated) : null;
+            if (row != null && _device != null && !_isQueueRunning)
+            {
+                await StartQueueAsync(new[] { row });
+            }
+            else
+            {
+                ShowBanner($"IPA «{candidate.App.Name}» добавлен в библиотеку.", false);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Не удалось добавить IPA в библиотеку: {ex.Message}", true);
+            RecordError(ex.Message);
+        }
     }
 
     // MARK: - Updates and diagnostics

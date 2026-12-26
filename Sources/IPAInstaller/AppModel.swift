@@ -1192,6 +1192,36 @@ final class AppModel {
         startQueue(rows: [row])
     }
 
+    /// Импортирует выбранный пользователем IPA в библиотеку (только если bundle ID
+    /// совпадает со снятым приложением) и запускает восстановление.
+    func importRecoveryIPA(candidate: RecoveryCandidate, from url: URL) async -> String? {
+        guard let store else { return "Хранилище библиотеки ещё не готово." }
+        do {
+            let metadata = try await IPAMetadataReader.read(ipaURL: url)
+            guard metadata.bundleID.caseInsensitiveCompare(candidate.app.bundleID) == .orderedSame else {
+                return "Выбранный IPA относится к другому приложению (\(metadata.bundleID)), а для «\(candidate.app.name)» нужен \(candidate.app.bundleID)."
+            }
+            _ = try await store.importIPA(source: url, metadata: metadata,
+                                          appID: metadata.appID ?? candidate.purchase?.appId,
+                                          accountID: candidate.accountID, dsid: nil, sinfFiles: [],
+                                          metadataFile: nil, iconData: nil, sourceKind: "external")
+            library = (try? await store.load()) ?? library
+            rebuildRows()
+            await rebuildRecoveryCandidates()
+            if let updated = recoveryCandidates.first(where: {
+                $0.app.bundleID.caseInsensitiveCompare(candidate.app.bundleID) == .orderedSame
+            }), let row = recoveryRow(for: updated), !isQueueRunning, device != nil {
+                startQueue(rows: [row])
+            } else {
+                bannerMessage = "IPA «\(candidate.app.name)» добавлен в библиотеку."
+                bannerIsError = false
+            }
+            return nil
+        } catch {
+            return "Не удалось добавить IPA в библиотеку: \(error.localizedDescription)"
+        }
+    }
+
     func recoverSelectedCandidates() {
         guard !isQueueRunning, device != nil else { return }
         let rows = recoveryCandidates

@@ -306,7 +306,7 @@
                                                                VerticalAlignment="Center"/>
                                                 </StackPanel>
                                             </StackPanel>
-                                            <Button Grid.Column="3" Content="{Binding ActionLabel}" IsEnabled="{Binding CanRecover}"
+                                            <Button Grid.Column="3" Content="{Binding ActionLabel}" IsEnabled="{Binding ActionEnabled}"
                                                     Style="{StaticResource SecondaryButton}" VerticalAlignment="Center"
                                                     Click="RecoveryActionButton_Click"/>
                                         </Grid>
