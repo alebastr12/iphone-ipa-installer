@@ -233,6 +233,10 @@ public class OffloadedRecoveryTests
         if (!OperatingSystem.IsWindows()) return;
         var dir = Environment.GetEnvironmentVariable("IPA_WINDOWS_TOOLS_DIR");
         if (string.IsNullOrEmpty(dir)) return;
+        var optionsXml = WindowsOffloadedReader.SelfTestPlistXml(dir!);
+        Assert.Contains("ApplicationType", optionsXml);
+        Assert.Contains("ShowPlaceholders", optionsXml);
+        Assert.Contains("User", optionsXml);
         var error = Assert.Throws<OffloadedAppsException>(() =>
             WindowsOffloadedReader.Read(dir!, "00000000-0000000000000001", DeviceTransport.Usb));
         Assert.DoesNotContain("Не удалось загрузить", error.Message);

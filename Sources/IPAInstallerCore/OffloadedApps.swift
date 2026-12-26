@@ -257,7 +257,11 @@ public enum OffloadedAppsService {
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
                 .joined(separator: "\n")
-            throw OffloadedAppsError.failed(raw.isEmpty ? "Не удалось получить список снятых приложений" : raw)
+            var message = raw.isEmpty ? "Не удалось получить список снятых приложений" : raw
+            if raw.contains("installation_proxy") || raw.contains("открыть устройство") {
+                message += " Разблокируйте iPhone и подключите кабелем или по Wi-Fi, затем нажмите «Обновить»."
+            }
+            throw OffloadedAppsError.failed(message)
         }
         return try OffloadedAppsParser.parse(xmlData: Data(result.stdout.utf8))
     }
