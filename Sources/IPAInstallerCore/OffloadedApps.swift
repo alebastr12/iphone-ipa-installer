@@ -121,6 +121,26 @@ public enum RecoveryPlanner {
             .joined(separator: " ")
     }
 
+    public static func nameMatchScore(_ appName: String?, _ purchaseName: String?) -> Int {
+        let a = normalizeName(appName)
+        let b = normalizeName(purchaseName)
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        if a == b { return 1000 }
+        let ta = tokenize(a)
+        let tb = tokenize(b)
+        guard let firstA = ta.first, let firstB = tb.first else { return 0 }
+        if ta.count == 1 && firstB == firstA { return 800 }
+        if tb.count == 1 && firstA == firstB { return 800 }
+        if ta.allSatisfy({ $0.count >= 3 && tb.contains($0) }) || tb.allSatisfy({ $0.count >= 3 && ta.contains($0) }) {
+            return 600
+        }
+        return 0
+    }
+
+    private static func tokenize(_ normalized: String) -> [String] {
+        normalized.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+
     /// storeAvailable: true — есть в App Store, false — нет, nil — неизвестно.
     public static func classify(app: OffloadedApp, accounts: [AccountPurchases],
                                  library: [String: LibraryEntry], storeAvailable: Bool?) -> RecoveryCandidate {
@@ -130,7 +150,7 @@ public enum RecoveryPlanner {
         var hidden: PurchaseItem?
         var hiddenAccountID: String?
         var hiddenAccountEmail: String?
-        let appName = normalizeName(app.name)
+        var hiddenScore = 0
         let bundleID = app.bundleID
 
         for account in accounts {
@@ -144,12 +164,13 @@ public enum RecoveryPlanner {
                         activeAccountID = account.accountID
                         activeAccountEmail = account.email
                     }
-                } else if hidden == nil {
-                    let nameMatch = !appName.isEmpty && normalizeName(purchase.name) == appName
-                    if sameBundle || nameMatch {
+                } else {
+                    let score = sameBundle ? 1000 : nameMatchScore(app.name, purchase.name)
+                    if score >= 600 && score > hiddenScore {
                         hidden = purchase
                         hiddenAccountID = account.accountID
                         hiddenAccountEmail = account.email
+                        hiddenScore = score
                     }
                 }
             }

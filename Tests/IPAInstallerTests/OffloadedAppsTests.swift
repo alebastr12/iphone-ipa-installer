@@ -75,6 +75,31 @@ private let sampleLookupXml = """
     #expect(!RecoveryPlanner.needsStoreLookup(app: appActive, accounts: accounts, library: library))
 }
 
+@Test func fuzzyHiddenPurchaseNameMatching() {
+    let cases: [(String, String)] = [
+        ("Лента", "ЛЕНТА・заказать продукты на дом"),
+        ("Okko", "Okko: прямой эфир и телеканалы"),
+        ("СберМаркет", "СберМаркет: Доставка продуктов"),
+        ("Пассажирам", "РЖД Пассажирам: билеты; вокзал"),
+        ("БКС", "БКС Мир инвестиций - трейдинг"),
+        ("Чайная", "Чайная церемония"),
+    ]
+    for (appName, purchaseName) in cases {
+        #expect(RecoveryPlanner.nameMatchScore(appName, purchaseName) >= 600)
+        let app = OffloadedApp(bundleID: "com.example.\(appName)", name: appName, version: nil,
+                               isPlaceholder: true, isDemotedApp: false)
+        let hidden = PurchaseItem(appId: 77, bundleId: "", name: purchaseName, version: nil,
+                                  purchaseDate: nil, platforms: ["iphone"], hiddenFromStorefront: true)
+        let accounts = [AccountPurchases(accountID: "acc", email: "a@example.com", purchases: [hidden])]
+        let candidate = RecoveryPlanner.classify(app: app, accounts: accounts, library: [:], storeAvailable: false)
+        #expect(candidate.isRemovedFromStore)
+        #expect(candidate.source == .purchase)
+        #expect(candidate.purchase?.appId == 77)
+    }
+    #expect(RecoveryPlanner.nameMatchScore("CraftT", "Совсем другое") == 0)
+    #expect(RecoveryPlanner.nameMatchScore("Okko", "Okko") == 1000)
+}
+
 @Test func storeAvailabilityParsesResultCount() {
     let present = Data(#"{"resultCount":1,"results":[{"trackName":"X"}]}"#.utf8)
     let removed = Data(#"{"resultCount":0,"results":[]}"#.utf8)

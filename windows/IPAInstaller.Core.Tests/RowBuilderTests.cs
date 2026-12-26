@@ -198,6 +198,34 @@ public class OffloadedRecoveryTests
     }
 
     [Fact]
+    public void FuzzyHiddenPurchaseNameMatching()
+    {
+        var cases = new (string App, string Purchase)[]
+        {
+            ("Лента", "ЛЕНТА・заказать продукты на дом"),
+            ("Okko", "Okko: прямой эфир и телеканалы"),
+            ("СберМаркет", "СберМаркет: Доставка продуктов"),
+            ("Пассажирам", "РЖД Пассажирам: билеты; вокзал"),
+            ("БКС", "БКС Мир инвестиций - трейдинг"),
+            ("Чайная", "Чайная церемония"),
+        };
+        foreach (var (app, purchase) in cases)
+        {
+            Assert.True(RecoveryPlanner.NameMatchScore(app, purchase) >= 600, $"{app} vs {purchase}");
+            var offloaded = new OffloadedApp { BundleId = "com.example." + app, Name = app, IsPlaceholder = true };
+            var hidden = TestFixtures.Purchase(77, "", purchase, null, hidden: true);
+            var candidate = RecoveryPlanner.Classify(offloaded,
+                new[] { new AccountPurchases("acc", "a@example.com", new[] { hidden }) },
+                new Dictionary<string, LibraryEntry>(), false);
+            Assert.True(candidate.IsRemovedFromStore);
+            Assert.Equal(RecoverySource.Purchase, candidate.Source);
+            Assert.Equal(77, candidate.Purchase?.AppId);
+        }
+        Assert.Equal(0, RecoveryPlanner.NameMatchScore("CraftT", "Совсем другое"));
+        Assert.Equal(1000, RecoveryPlanner.NameMatchScore("Okko", "Okko"));
+    }
+
+    [Fact]
     public void LibraryOnlyMatchesStoreAvailableAndUnknown()
     {
         var app = new OffloadedApp { BundleId = "com.lib", Name = "Lib", IsPlaceholder = true };
