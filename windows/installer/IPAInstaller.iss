@@ -1,6 +1,6 @@
 #define MyAppName "IPA Installer"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.7.1"
+  #define MyAppVersion "0.7.2"
 #endif
 #define MyAppPublisher "IPA Installer"
 #define MyAppExeName "IPA Installer.exe"

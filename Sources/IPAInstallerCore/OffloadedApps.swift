@@ -241,7 +241,9 @@ public enum OffloadedAppsService {
               let libplist = files.first(where: { $0.lastPathComponent.hasPrefix("libplist-2.0") && $0.pathExtension == "dylib" }) else {
             throw OffloadedAppsError.helperMissing
         }
-        let runner = ProcessRunner()
+        // Ответ Lookup со всеми атрибутами — несколько мегабайт XML; стандартный
+        // лимит ProcessRunner (512 КБ) обрезал бы его и plist не разбирался.
+        let runner = ProcessRunner(maxCapturedBytes: 32 * 1024 * 1024)
         let result: ProcessResult
         do {
             result = try await runner.run(
