@@ -96,6 +96,10 @@ public partial class MainWindow : Window
         StoreFilterCombo.SelectedIndex = 0;
         StateFilterCombo.SelectedIndex = 0;
         _suppressFilterEvents = false;
+        // По умолчанию открываем вкладку «Восстановление».
+        _activeTabIndex = 1;
+        MainTabs.SelectedIndex = 1;
+        FilterBar.Visibility = Visibility.Collapsed;
         _uiInitialized = true;
     }
 

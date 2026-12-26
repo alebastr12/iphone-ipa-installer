@@ -13,7 +13,7 @@ struct ContentView: View {
     @FocusState private var searchFocused: Bool
     @State private var isDropTargeted = false
     @State private var isDevicePickerPresented = false
-    @State private var selectedTab: MainTab = .apps
+    @State private var selectedTab: MainTab = .recovery
 
     var body: some View {
         Group {
