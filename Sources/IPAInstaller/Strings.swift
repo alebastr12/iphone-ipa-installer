@@ -91,11 +91,10 @@ enum Strings {
     static let rowInLibrary = "В библиотеке"
     static let rowNotDownloaded = "Не скачано"
     static let install = "Установить"
-    static func recoverSelected(_ count: Int) -> String { "Восстановить выбранные (\(count))" }
+    static func recoverSelected(_ count: Int) -> String { "Установить выбранные (\(count))" }
     static func recoveryAction(_ source: RecoverySource) -> String {
         switch source {
-        case .library: return "Установить из библиотеки"
-        case .purchase: return "Скачать из истории"
+        case .library, .purchase: return "Установить"
         case .none: return "Указать IPA…"
         }
     }

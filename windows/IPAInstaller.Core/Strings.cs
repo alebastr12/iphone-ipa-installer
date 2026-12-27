@@ -96,11 +96,11 @@ public static class Strings
 
     public static string InstallSelected(int count) => $"Установить выбранные ({count})";
     public static string RetryFailed(int count) => $"Повторить неудачные ({count})";
-    public static string RecoveryInstallSelected(int count) => $"Восстановить выбранные ({count})";
+    public static string RecoveryInstallSelected(int count) => $"Установить выбранные ({count})";
     public static string RecoveryAction(RecoverySource source) => source switch
     {
-        RecoverySource.Library => "Установить из библиотеки",
-        RecoverySource.Purchase => "Скачать из истории",
+        RecoverySource.Library => "Установить",
+        RecoverySource.Purchase => "Установить",
         _ => "Указать IPA…",
     };
     public const string RecoveryPickIpaTitle = "Указать IPA";
